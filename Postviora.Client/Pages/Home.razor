@@ -1,162 +1,144 @@
 @page "/"
 @attribute [Authorize]
+@implements IDisposable
 @using Microsoft.AspNetCore.Components.Authorization
 @using Postviora.Client.Common.Services
+@using Postviora.Client.Services.Scheduler
+@using Postviora.Client.Services.SocialAccounts
 @inject CurrentSessionState SessionState
-@inject NavigationManager Navigation
+@inject ISchedulerService Scheduler
+@inject ISocialAccountsService SocialAccounts
 
-<PageTitle>Dashboard · Postviora</PageTitle>
+<PageTitle>Overview | Postviora</PageTitle>
 
-<div style="display: flex; flex-direction: column; gap: 24px;">
-    <!-- Welcome Header -->
-    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+<div class="pv-home">
+    <section class="pv-intro" aria-labelledby="workspace-title">
         <div>
-            <h1 style="font-size: 24px; font-weight: 800; color: #0f172a; margin: 0 0 4px 0; letter-spacing: -0.3px;">
-                Welcome back, @SessionState.CurrentUser.Name
-            </h1>
-            <p style="font-size: 13.5px; color: #64748b; margin: 0;">
-                Here is what is happening across your Postviora automated marketing pipeline today.
-            </p>
+            <span class="pv-eyebrow">PUBLISHING WORKSPACE</span>
+            <h1 id="workspace-title">Overview</h1>
+            <p>Welcome back, @SessionState.CurrentUser.Name. Plan, queue, and track your posts.</p>
         </div>
+        <MudButton Href="/posts/create" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" Class="pv-primary" DisableElevation="true">Create post</MudButton>
+    </section>
 
-        <div style="display: flex; gap: 10px;">
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Dark"
-                       StartIcon="@Icons.Material.Outlined.FolderOpen"
-                       OnClick='() => Navigation.NavigateTo("/media-library")'
-                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px;">
-                Browse Media
-            </MudButton>
-
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Primary"
-                       StartIcon="@Icons.Material.Outlined.Add"
-                       OnClick='() => Navigation.NavigateTo("/posts/create")'
-                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px;">
-                New Post
-            </MudButton>
-        </div>
-    </div>
-
-    <!-- 4 Key Metrics Cards -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
-        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                <span style="font-size: 12.5px; font-weight: 600; color: #64748b;">Google Drive Media</span>
-                <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(37, 99, 235, 0.1); color: #2563eb; display: flex; align-items: center; justify-content: center;">
-                    <MudIcon Icon="@Icons.Material.Filled.CloudDone" Size="Size.Small" />
-                </div>
-            </div>
-            <div style="font-size: 26px; font-weight: 800; color: #0f172a;">Synced</div>
-            <div style="font-size: 11.5px; color: #16a34a; font-weight: 600; margin-top: 4px;">
-                <MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Size="Size.Small" Style="font-size: 13px; vertical-align: middle;" />
-                <span>Google Drive Cloud Active</span>
-            </div>
+    <div class="pv-overview" aria-busy="@_loading">
+        <MudPaper Class="pv-panel pv-stat" Elevation="0">
+            <span class="pv-icon pv-icon-blue"><MudIcon Icon="@Icons.Material.Outlined.CalendarToday" Size="Size.Small" /></span>
+            <div><span>Pending queue</span>@if (_loading) { <MudSkeleton Width="42px" Height="27px" /> } else { <strong>@(_status?.PendingItems.ToString() ?? "—")</strong> }</div>
         </MudPaper>
-
-        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                <span style="font-size: 12.5px; font-weight: 600; color: #64748b;">Scheduled Posts</span>
-                <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(234, 179, 8, 0.1); color: #ca8a04; display: flex; align-items: center; justify-content: center;">
-                    <MudIcon Icon="@Icons.Material.Outlined.Schedule" Size="Size.Small" />
-                </div>
-            </div>
-            <div style="font-size: 26px; font-weight: 800; color: #0f172a;">14</div>
-            <div style="font-size: 11.5px; color: #64748b; font-weight: 500; margin-top: 4px;">Next publish in queue</div>
+        <MudPaper Class="pv-panel pv-stat" Elevation="0">
+            <span class="pv-icon pv-icon-green"><MudIcon Icon="@Icons.Material.Outlined.CheckCircleOutline" Size="Size.Small" /></span>
+            <div><span>Published from queue</span>@if (_loading) { <MudSkeleton Width="42px" Height="27px" /> } else { <strong>@(_status?.PublishedItems.ToString() ?? "—")</strong> }</div>
         </MudPaper>
-
-        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                <span style="font-size: 12.5px; font-weight: 600; color: #64748b;">Published (Meta)</span>
-                <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: flex; align-items: center; justify-content: center;">
-                    <MudIcon Icon="@Icons.Material.Outlined.CheckCircleOutline" Size="Size.Small" />
-                </div>
-            </div>
-            <div style="font-size: 26px; font-weight: 800; color: #0f172a;">86</div>
-            <div style="font-size: 11.5px; color: #16a34a; font-weight: 600; margin-top: 4px;">100% success rate</div>
-        </MudPaper>
-
-        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-                <span style="font-size: 12.5px; font-weight: 600; color: #64748b;">Meta Accounts</span>
-                <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(99, 102, 241, 0.1); color: #6366f1; display: flex; align-items: center; justify-content: center;">
-                    <MudIcon Icon="@Icons.Custom.Brands.Facebook" Size="Size.Small" />
-                </div>
-            </div>
-            <div style="font-size: 26px; font-weight: 800; color: #0f172a;">2 Active</div>
-            <div style="font-size: 11.5px; color: #64748b; font-weight: 500; margin-top: 4px;">Instagram &amp; Facebook</div>
+        <MudPaper Class="pv-panel pv-stat" Elevation="0">
+            <span class="pv-icon pv-icon-violet"><MudIcon Icon="@Icons.Material.Outlined.PeopleOutline" Size="Size.Small" /></span>
+            <div><span>Active accounts</span>@if (_loading) { <MudSkeleton Width="42px" Height="27px" /> } else { <strong>@(_accounts?.Count.ToString() ?? "—")</strong> }</div>
         </MudPaper>
     </div>
 
-    <!-- Main Section: Activity & Post Queue -->
-    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
-        <!-- Left: Upcoming Queue -->
-        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                <h3 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0;">Upcoming Scheduled Queue</h3>
-                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick='() => Navigation.NavigateTo("/scheduler")' Style="font-size: 12px; font-weight: 600; text-transform: none;">View All</MudButton>
-            </div>
+    <div class="pv-dashboard-grid">
+        <div class="pv-stack">
+            <MudPaper Class="pv-panel pv-composer" Elevation="0">
+                <div class="pv-composer-top">
+                    <span class="pv-icon pv-icon-blue"><MudIcon Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" /></span>
+                    <MudButton Href="/posts/create" Class="pv-composer-prompt" Variant="Variant.Text" Color="Color.Default">What are you publishing next?</MudButton>
+                </div>
+                <div class="pv-composer-links">
+                    <MudButton Href="/media-library" StartIcon="@Icons.Material.Outlined.Image" Variant="Variant.Text" Color="Color.Primary">Media library</MudButton>
+                    <MudButton Href="/scheduler" StartIcon="@Icons.Material.Outlined.Schedule" Variant="Variant.Text" Color="Color.Primary">Open scheduler</MudButton>
+                </div>
+            </MudPaper>
 
-            <div style="display: flex; flex-direction: column; gap: 12px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px; border: 1px solid #f1f5f9; border-radius: 6px; background: #f8fafc;">
-                    <div style="display: flex; align-items: center; gap: 12px;">
-                        <div style="width: 44px; height: 44px; border-radius: 4px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 18px;">📸</div>
-                        <div>
-                            <div style="font-size: 13px; font-weight: 600; color: #0f172a;">Postviora 3-in-1 Scalp Therapy Device Showcase</div>
-                            <div style="font-size: 11.5px; color: #64748b;">Today at 04:30 PM · Destinations: Instagram, Facebook Page</div>
-                        </div>
+            <MudPaper Class="pv-panel pv-card" Elevation="0">
+                <div class="pv-card-heading"><div><h2>Scheduled queue</h2><p>Pending rows from your connected Google Sheet.</p></div><MudButton Href="/scheduler" Size="Size.Small" Color="Color.Primary">View queue</MudButton></div>
+                @if (_loading)
+                {
+                    <div class="pv-skeleton-list" aria-label="Loading queue">
+                        <MudSkeleton Height="52px" /><MudSkeleton Height="52px" />
                     </div>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Scheduled</MudChip>
-                </div>
-
-                <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px; border: 1px solid #f1f5f9; border-radius: 6px; background: #f8fafc;">
-                    <div style="display: flex; align-items: center; gap: 12px;">
-                        <div style="width: 44px; height: 44px; border-radius: 4px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 18px;">💡</div>
-                        <div>
-                            <div style="font-size: 13px; font-weight: 600; color: #0f172a;">Red Light Therapy Benefits for Hair Density</div>
-                            <div style="font-size: 11.5px; color: #64748b;">Tomorrow at 10:00 AM · Destinations: Instagram</div>
+                }
+                else if (_queue is null)
+                {
+                    <div class="pv-empty"><MudIcon Icon="@Icons.Material.Outlined.CloudOff" /><strong>Queue unavailable</strong><span>Check the Google connection in Scheduler.</span><MudButton OnClick="LoadAsync" Color="Color.Primary" Size="Size.Small">Try again</MudButton></div>
+                }
+                else if (_queue.Count == 0)
+                {
+                    <div class="pv-empty"><MudIcon Icon="@Icons.Material.Outlined.CalendarToday" /><strong>No scheduled posts</strong><span>Connect a Google Sheet or add a scheduled row to your queue.</span></div>
+                }
+                else
+                {
+                    @foreach (var row in _queue)
+                    {
+                        <div class="pv-queue-row" @key="row.RowIndex">
+                            <span class="pv-icon pv-icon-blue"><MudIcon Icon="@Icons.Material.Outlined.Image" Size="Size.Small" /></span>
+                            <div class="pv-row-description"><strong>@row.ImageName</strong><span>@row.ScheduleTime</span></div>
+                            <span class="pv-tag @((row.FileExists ? "pv-tag-blue" : "pv-tag-warn"))">@(row.FileExists ? "Queued" : "Media missing")</span>
                         </div>
-                    </div>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Scheduled</MudChip>
-                </div>
-            </div>
-        </MudPaper>
+                    }
+                }
+            </MudPaper>
+        </div>
 
-        <!-- Right: Meta Integration Status -->
-        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
-            <h3 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 16px 0;">Integration Engine</h3>
-
-            <div style="display: flex; flex-direction: column; gap: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 12.5px; color: #475569; font-weight: 500;">Google Cloud Queue</span>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Sheets &amp; Drive</MudChip>
-                </div>
-
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 12.5px; color: #475569; font-weight: 500;">Meta Graph API</span>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">v21.0 Connected</MudChip>
-                </div>
-
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 12.5px; color: #475569; font-weight: 500;">Database Engine</span>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Filled">PostgreSQL</MudChip>
-                </div>
-
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 12.5px; color: #475569; font-weight: 500;">Security Encryption</span>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Active</MudChip>
-                </div>
-            </div>
-
-            <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #f1f5f9;">
-                <MudButton FullWidth="true"
-                           Variant="Variant.Outlined"
-                           Color="Color.Primary"
-                           OnClick='() => Navigation.NavigateTo("/settings")'
-                           Style="text-transform: none; font-weight: 600; font-size: 12.5px; border-radius: 6px;">
-                    Manage Settings &amp; Keys
-                </MudButton>
-            </div>
-        </MudPaper>
+        <aside class="pv-stack pv-dashboard-aside">
+            <MudPaper Class="pv-panel pv-card" Elevation="0">
+                <div class="pv-card-heading"><div><h2>Publishing setup</h2><p>Check your connections before posting.</p></div></div>
+                <div class="pv-setup-row"><span class="pv-icon pv-icon-blue"><MudIcon Icon="@Icons.Material.Outlined.CloudQueue" Size="Size.Small" /></span><div><strong>Google Sheets &amp; Drive</strong><span>@(_loading ? "Loading…" : _status is null ? "Status unavailable" : _status.IsGoogleConfigured ? "Configured" : "Not configured")</span></div></div>
+                <div class="pv-setup-row"><span class="pv-icon pv-icon-green"><MudIcon Icon="@Icons.Material.Outlined.Schedule" Size="Size.Small" /></span><div><strong>Auto-dispatch</strong><span>@(_loading ? "Loading…" : _status is null ? "Status unavailable" : _status.IsEnabled ? "Enabled" : "Paused")</span></div></div>
+                <div class="pv-setup-row"><span class="pv-icon pv-icon-violet"><MudIcon Icon="@Icons.Material.Outlined.PeopleOutline" Size="Size.Small" /></span><div><strong>Social accounts</strong><span>@(_loading ? "Loading…" : _accounts is null ? "Status unavailable" : $"{_accounts.Count} active")</span></div></div>
+                <MudButton Href="/social-accounts" Color="Color.Primary" Class="pv-manage" Variant="Variant.Outlined" FullWidth="true">Manage accounts</MudButton>
+            </MudPaper>
+            <MudPaper Class="pv-panel pv-card pv-history-card" Elevation="0">
+                <span class="pv-icon pv-icon-blue"><MudIcon Icon="@Icons.Material.Outlined.History" Size="Size.Small" /></span>
+                <h2>Post history</h2><p>Review published posts and see which deliveries need attention.</p>
+                <MudButton Href="/post-history" Size="Size.Small" Color="Color.Primary">View history</MudButton>
+            </MudPaper>
+        </aside>
     </div>
 </div>
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private SchedulerStatusResponse? _status;
+    private IReadOnlyList<SchedulerQueueItemResponse>? _queue;
+    private IReadOnlyList<SocialAccountResponse>? _accounts;
+    private bool _loading = true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            await Task.WhenAll(LoadStatusAsync(), LoadQueueAsync(), LoadAccountsAsync());
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadStatusAsync()
+    {
+        var response = await Scheduler.GetSchedulerStatusAsync(_lifetime.Token);
+        _status = response.Success ? response.Data : null;
+    }
+
+    private async Task LoadQueueAsync()
+    {
+        var response = await Scheduler.GetAllSchedulerQueueItemsAsync(new GetAllSchedulerQueueRequest(), _lifetime.Token);
+        _queue = response.Success ? response.Data?.Where(row => !row.IsDuplicate && !string.IsNullOrWhiteSpace(row.ScheduleTime) &&
+            (row.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase) || row.Status.Equals("MissingImage", StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(row => row.RowIndex).Take(5).ToList() : null;
+    }
+
+    private async Task LoadAccountsAsync()
+    {
+        var response = await SocialAccounts.GetAllSocialAccountsAsync(new GetAllSocialAccountsRequest { IsActive = true }, _lifetime.Token);
+        _accounts = response.Success ? response.Data?.Where(account => account.IsActive).ToList() : null;
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

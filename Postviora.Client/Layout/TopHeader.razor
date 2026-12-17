@@ -10,21 +10,28 @@
 @inject ISnackbar Snackbar
 @implements IDisposable
 
-<header class="crm-header d-flex align-items-center justify-content-between w-100">
-    <div class="d-flex align-items-center gap-3">
-        <span class="fw-bold text-dark" style="font-size: 15px; letter-spacing: -0.2px;">Postviora Workspace</span>
+<header class="crm-header">
+    <div class="pv-brand">
+        <MudIconButton Class="pv-mobile-menu" Icon="@Icons.Material.Outlined.Menu" OnClick="OnToggleMenu" aria-label="Toggle navigation" aria-controls="workspace-menu" aria-expanded="@MenuOpen.ToString().ToLowerInvariant()" />
+        <a class="pv-brand-home" href="" aria-label="Postviora dashboard"><span class="pv-monogram" aria-hidden="true">P</span>Postviora</a>
     </div>
 
+    <nav class="pv-topnav" aria-label="Quick navigation">
+        <NavLink href="" Match="NavLinkMatch.All" class="pv-toplink" aria-label="Overview" title="Overview"><MudIcon Icon="@Icons.Material.Outlined.Home" /></NavLink>
+        <NavLink href="media-library" class="pv-toplink" aria-label="Media Library" title="Media Library"><MudIcon Icon="@Icons.Material.Outlined.Image" /></NavLink>
+        <NavLink href="scheduler" class="pv-toplink" aria-label="Scheduler" title="Scheduler"><MudIcon Icon="@Icons.Material.Outlined.CalendarToday" /></NavLink>
+        <NavLink href="post-history" class="pv-toplink" aria-label="Post History" title="Post History"><MudIcon Icon="@Icons.Material.Outlined.History" /></NavLink>
+    </nav>
     <!-- Right: User Profile & Actions -->
-    <div class="d-flex align-items-center gap-3 ms-auto">
+    <div class="pv-header-profile">
         <div class="position-relative">
             <button type="button"
                     class="btn-profile-pill d-flex align-items-center gap-2 border-0 bg-transparent p-0 cursor-pointer"
-                    @onclick="ToggleUserMenu">
+                    aria-label="Account menu" aria-expanded="@_showUserMenu.ToString().ToLowerInvariant()" @onclick="ToggleUserMenu">
                 <div class="crm-header-avatar" title="@SessionState.CurrentUser.Name">
                     @GetInitials(SessionState.CurrentUser.Name)
                 </div>
-                <span class="fw-medium text-dark d-inline-flex" style="font-size: 13px;">
+                <span class="fw-medium text-dark d-inline-flex pv-user-name" style="font-size: 13px;">
                     @SessionState.CurrentUser.Name
                 </span>
             </button>
@@ -54,7 +61,10 @@
 </header>
 
 @code {
-    private bool _showUserMenu = false;
+    [Parameter] public EventCallback OnToggleMenu { get; set; }
+    [Parameter] public bool MenuOpen { get; set; }
+
+    private bool _showUserMenu;
 
     protected override void OnInitialized()
     {
@@ -88,7 +98,7 @@
 
     private static string GetInitials(string name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return "FL";
+        if (string.IsNullOrWhiteSpace(name)) return "P";
         var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 1) return parts[0][..1].ToUpper();
         return $"{parts[0][0]}{parts[^1][0]}".ToUpper();

@@ -8,20 +8,20 @@
 
 <AuthorizeView>
     <Authorized>
-        <div class="crm-shell">
-            <!-- 224px Desktop Sidebar matching Argos CRM -->
-            <aside class="crm-sidebar">
+        <div class="crm-shell @(_menuOpen ? "pv-menu-open" : "")">
+            <TopHeader MenuOpen="_menuOpen" OnToggleMenu="ToggleMenu" />
+            @if (_menuOpen)
+            {
+                <button type="button" class="pv-menu-backdrop" aria-label="Close navigation" tabindex="-1" @onclick="CloseMenu"></button>
+            }
+            <aside id="workspace-menu" class="crm-sidebar" @onkeydown="OnMenuKeyDown">
                 <NavMenu />
             </aside>
-
-            <!-- Main Viewport Canvas -->
             <div class="crm-main-viewport">
-                <!-- 48px Header matching Argos CRM -->
-                <TopHeader />
 
                 <!-- Main Page Content Canvas -->
                 <main class="crm-main-content">
-                    <div class="p-3 p-md-4">
+                    <div class="pv-page-content">
                         <ErrorBoundary @ref="_errorBoundary">
                             <ChildContent>
                                 @Body
@@ -63,6 +63,14 @@
 
 @code {
     private ErrorBoundary? _errorBoundary;
+    private bool _menuOpen;
+
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+    private void CloseMenu() => _menuOpen = false;
+    private void OnMenuKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") CloseMenu();
+    }
 
     protected override void OnInitialized()
     {
@@ -71,7 +79,12 @@
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        _errorBoundary?.Recover();
+        _ = InvokeAsync(() =>
+        {
+            CloseMenu();
+            _errorBoundary?.Recover();
+            StateHasChanged();
+        });
     }
 
     private void RecoverFromError()

@@ -8,18 +8,18 @@ public static class PostvioraTheme
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#2563eb",             // Blue-600
-            PrimaryDarken = "#1d4ed8",       // Blue-700
+            Primary = "#0866df",             // Blue-600
+            PrimaryDarken = "#0757be",       // Blue-700
             Secondary = "#64748b",           // Slate-500
-            Background = "#f8fafc",          // Soft modern SaaS background
+            Background = "#f0f2f5",          // Soft modern SaaS background
             AppbarBackground = "#ffffff",    // Clean white navbar
             AppbarText = "#0f172a",          // Slate-900
             Surface = "#ffffff",             // Pure white cards & dialogs
-            DrawerBackground = "#0c1222",    // Deep dark navy sidebar
-            DrawerText = "#94a3b8",          // Slate-400
-            DrawerIcon = "#94a3b8",          // Slate-400
+            DrawerBackground = "#f0f2f5",    // Deep dark navy sidebar
+            DrawerText = "#2e3644",          // Slate-400
+            DrawerIcon = "#2e3644",          // Slate-400
             Dark = "#0f172a",                // Slate-900
-            TableHover = "#f8fafc",          // Subtle row hover
+            TableHover = "#f0f2f5",          // Subtle row hover
             LinesDefault = "#e2e8f0",        // Crisp 1px border
             ActionDefault = "#64748b",
             Success = "#16a34a",
@@ -29,9 +29,9 @@ public static class PostvioraTheme
         },
         LayoutProperties = new LayoutProperties
         {
-            DefaultBorderRadius = "6px",
-            AppbarHeight = "48px",
-            DrawerWidthLeft = "224px"
+            DefaultBorderRadius = "10px",
+            AppbarHeight = "60px",
+            DrawerWidthLeft = "232px"
         },
         Typography = new Typography
         {
