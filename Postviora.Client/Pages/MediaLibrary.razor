@@ -67,9 +67,18 @@
         <!-- ========================================== -->
         <!-- TAB 1: GOOGLE DRIVE MEDIA ASSETS          -->
         <!-- ========================================== -->
-        <MudTabPanel Text="Google Drive Media"
-                     Icon="@Icons.Material.Filled.PhotoLibrary"
-                     BadgeData="@(_stats.TotalItems > 0 ? _stats.TotalItems.ToString() : null)"
+        <MudTabPanel Text="Google Drive Media">
+            <TabContent>
+                <span class="pv-media-tab-label">
+                    <MudIcon Icon="@Icons.Material.Filled.PhotoLibrary" aria-hidden="true" />
+                    <span>Google Drive Media</span>
+                    @if (_stats.TotalItems > 0)
+                    {
+                        <span class="pv-media-count">@(_stats.TotalItems)</span>
+                    }
+                </span>
+            </TabContent>
+            <ChildContent> 0 ? _stats.TotalItems.ToString() : null)"
                      BadgeColor="Color.Primary">
 
             <div class="d-flex flex-column gap-4 pt-3">
@@ -440,14 +449,24 @@
                     }
                 </div>
             </div>
+            </ChildContent>
         </MudTabPanel>
 
         <!-- ========================================== -->
         <!-- TAB 2: GOOGLE SHEET / EXCEL POST QUEUE    -->
         <!-- ========================================== -->
-        <MudTabPanel Text="Google Sheet Queue"
-                     Icon="@Icons.Material.Filled.TableChart"
-                     BadgeData="@(_queueItems.Count > 0 ? _queueItems.Count.ToString() : null)"
+        <MudTabPanel Text="Google Sheet Queue">
+            <TabContent>
+                <span class="pv-media-tab-label">
+                    <MudIcon Icon="@Icons.Material.Filled.TableChart" aria-hidden="true" />
+                    <span>Google Sheet Queue</span>
+                    @if (_queueItems.Count > 0)
+                    {
+                        <span class="pv-media-count pv-media-count-sheet">@(_queueItems.Count)</span>
+                    }
+                </span>
+            </TabContent>
+            <ChildContent> 0 ? _queueItems.Count.ToString() : null)"
                      BadgeColor="Color.Success">
 
             <div class="d-flex flex-column gap-4 pt-3">
@@ -740,6 +759,7 @@
                     </div>
                 }
             </div>
+            </ChildContent>
         </MudTabPanel>
     </MudTabs>
 </div>
@@ -987,21 +1007,34 @@
         border-radius: 3px 3px 0 0 !important;
         background-color: #2563eb !important;
     }
-    .postviora-media-tabs .mud-badge-root {
-        overflow: visible !important;
-        display: inline-flex !important;
-        align-items: center !important;
+    .pv-media-tab-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
     }
-    .postviora-media-tabs .mud-badge.mud-badge-top.right {
-        top: 2px !important;
-        right: -8px !important;
-        font-size: 11px !important;
-        font-weight: 700 !important;
-        height: 19px !important;
-        min-width: 19px !important;
-        padding: 0 5px !important;
-        border: 2px solid #ffffff !important;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+    .pv-media-tab-label > svg {
+        flex: none;
+    }
+    .pv-media-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        min-width: 22px;
+        min-height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: #dbeafe;
+        color: #1e40af;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+    }
+    .pv-media-count-sheet {
+        background: #dcfce7;
+        color: #166534;
     }
 </style>
 
