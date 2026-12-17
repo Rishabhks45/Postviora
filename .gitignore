@@ -1,0 +1,42 @@
+## Build and Output directories
+bin/
+obj/
+out/
+build.log
+
+## Visual Studio / VS Code
+.vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## Runtime & Database files
+*.db
+*.db-shm
+*.db-wal
+postviora.db
+data/*.db
+
+## Secrets & Local Settings
+appsettings.Local.json
+*.secrets.json
+
+## OS files
+.DS_Store
+Thumbs.db
+
+# Keep credentials and private content out of the public repository
+.env
+.env.*
+!.env.example
+appsettings.*.Local.json
+*.pfx
+*.p12
+*.pem
+*.key
+StoriesImages/

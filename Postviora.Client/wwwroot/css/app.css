@@ -1,0 +1,447 @@
+/* ==========================================================================
+   Postviora Design System — Clean Modern SaaS UI Tokens
+   Zero build toolchain, 100% Pure CSS + MudBlazor integration
+   Target Reference: Argos CRM / Radix Lovable SaaS Architecture
+   ========================================================================== */
+
+:root {
+    --crm-font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    
+    /* Layout Dimensions */
+    --crm-sidebar-width: 224px;
+    --crm-header-height: 48px;
+    --crm-radius: 6px;
+    
+    /* Colors - Exact Lovable Tokens */
+    --crm-sidebar-bg: #0c1222;       /* Deep dark navy */
+    --crm-sidebar-hover: #1e293b;    /* Slate-800 active/hover */
+    --crm-sidebar-text: #94a3b8;     /* Slate-400 */
+    --crm-sidebar-text-active: #ffffff;
+    --crm-sidebar-border: #1e293b;
+    
+    --crm-bg: #f8fafc;               /* Slate-50 main canvas background */
+    --crm-surface: #ffffff;          /* Pure white card surface */
+    --crm-border: #e2e8f0;           /* Slate-200 1px borders */
+    
+    --crm-text-primary: #0f172a;     /* Slate-900 */
+    --crm-text-secondary: #475569;   /* Slate-600 */
+    --crm-text-muted: #64748b;       /* Slate-500 */
+    
+    /* Accent & Brand */
+    --crm-blue: #2563eb;
+    --crm-blue-hover: #1d4ed8;
+    --crm-success: #16a34a;
+    --crm-warning: #eab308;
+    --crm-danger: #dc2626;
+
+    --mud-zindex-dialog: 1500;
+}
+
+html,
+body,
+#app {
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font-family: var(--crm-font);
+    background-color: var(--crm-bg);
+    color: var(--crm-text-primary);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+* {
+    scrollbar-width: none !important;
+    scrollbar-color: transparent transparent !important;
+    -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+    width: 0 !important;
+    height: 0 !important;
+    display: none !important;
+}
+
+/* 6px SaaS Geometry */
+.rounded-crm {
+    border-radius: var(--crm-radius) !important;
+}
+
+/* ==========================================================================
+   1. Clean Layout Shell & Dark Navy Sidebar (Argos CRM Pattern)
+   ========================================================================== */
+.crm-shell {
+    display: flex;
+    height: 100vh;
+    width: 100%;
+    overflow: hidden;
+    background-color: var(--crm-bg);
+}
+
+.crm-sidebar {
+    width: var(--crm-sidebar-width) !important;
+    min-width: var(--crm-sidebar-width) !important;
+    max-width: var(--crm-sidebar-width) !important;
+    height: 100vh !important;
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    background-color: var(--crm-sidebar-bg) !important;
+    border-right: 1px solid var(--crm-sidebar-border) !important;
+    z-index: 1030 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+}
+
+.crm-main-viewport {
+    margin-left: var(--crm-sidebar-width) !important;
+    width: calc(100% - var(--crm-sidebar-width)) !important;
+    min-width: 0 !important;
+    height: 100vh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    background-color: var(--crm-bg) !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+}
+
+.crm-main-content {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    background-color: var(--crm-bg) !important;
+    box-sizing: border-box !important;
+}
+
+/* Enterprise Bottom Footer */
+.crm-footer {
+    flex: 0 0 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    max-height: 32px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background-color: var(--crm-bg) !important;
+    border-top: 1px solid var(--crm-border) !important;
+    font-size: 11.5px !important;
+    font-weight: 400 !important;
+    color: var(--crm-text-muted) !important;
+    letter-spacing: 0.015em !important;
+    user-select: none !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+}
+
+/* Brand Identity */
+.crm-brand-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 4px;
+    margin-bottom: 16px;
+}
+
+.crm-brand-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+}
+
+.crm-brand-title {
+    color: #ffffff !important;
+    font-size: 14.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.01em !important;
+}
+
+/* Sidebar Section Title */
+.crm-sidebar-section-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    letter-spacing: 0.06em;
+    padding: 0 10px;
+    margin-top: 16px;
+    margin-bottom: 8px;
+    text-align: left;
+}
+
+/* Nav Menu & Semantic Links */
+.crm-sidebar-nav {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+.crm-sidebar-link {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    width: 100% !important;
+    gap: 10px !important;
+    padding: 8px 12px !important;
+    color: var(--crm-sidebar-text) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    border-radius: var(--crm-radius) !important;
+    text-decoration: none !important;
+    transition: all 0.12s ease-in-out !important;
+    background-color: transparent !important;
+    box-sizing: border-box !important;
+    margin-bottom: 2px !important;
+}
+
+.crm-sidebar-link svg {
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px !important;
+    color: var(--crm-sidebar-text) !important;
+    flex-shrink: 0 !important;
+    transition: color 0.12s ease !important;
+}
+
+.crm-sidebar-link:hover {
+    background-color: var(--crm-sidebar-hover) !important;
+    color: var(--crm-sidebar-text-active) !important;
+}
+
+.crm-sidebar-link:hover svg {
+    color: var(--crm-sidebar-text-active) !important;
+}
+
+.crm-sidebar-link.active {
+    background-color: var(--crm-sidebar-hover) !important;
+    color: var(--crm-sidebar-text-active) !important;
+    font-weight: 600 !important;
+}
+
+.crm-sidebar-link.active svg {
+    color: #38bdf8 !important;
+}
+
+/* Top Header */
+.crm-header {
+    height: var(--crm-header-height) !important;
+    min-height: var(--crm-header-height) !important;
+    max-height: var(--crm-header-height) !important;
+    background-color: #ffffff !important;
+    border-bottom: 1px solid var(--crm-border) !important;
+    padding: 0 16px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    box-sizing: border-box !important;
+    z-index: 1020 !important;
+}
+
+.crm-header-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    background-color: rgba(37, 99, 235, 0.1);
+    color: #2563eb;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.crm-dropdown-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1040;
+    background: transparent;
+}
+
+.crm-user-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 190px;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    padding: 4px;
+    z-index: 1050;
+    text-align: left !important;
+}
+
+.crm-user-menu-head {
+    min-width: 180px;
+    border-color: #f1f5f9;
+    text-align: left !important;
+}
+
+.crm-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+    color: #0f172a;
+    text-decoration: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+}
+
+.crm-menu-item:hover {
+    background-color: #f1f5f9;
+}
+
+/* ==========================================================================
+   2. Zero-Build Layout Utilities (Pure Vanilla CSS)
+   ========================================================================== */
+.d-flex { display: flex !important; }
+.d-inline-flex { display: inline-flex !important; }
+.d-none { display: none !important; }
+.d-block { display: block !important; }
+
+@media (min-width: 768px) {
+    .d-md-flex { display: flex !important; }
+    .d-md-block { display: block !important; }
+    .d-md-none { display: none !important; }
+}
+
+@media (min-width: 992px) {
+    .d-lg-flex { display: flex !important; }
+    .d-lg-block { display: block !important; }
+    .d-lg-none { display: none !important; }
+}
+
+.flex-column { flex-direction: column !important; }
+.flex-row { flex-direction: row !important; }
+.flex-wrap { flex-wrap: wrap !important; }
+.flex-grow-1 { flex-grow: 1 !important; }
+.flex-shrink-0 { flex-shrink: 0 !important; }
+
+.align-items-center { align-items: center !important; }
+.align-items-start { align-items: flex-start !important; }
+.align-items-end { align-items: flex-end !important; }
+
+.justify-content-between { justify-content: space-between !important; }
+.justify-content-center { justify-content: center !important; }
+.justify-content-start { justify-content: flex-start !important; }
+.justify-content-end { justify-content: flex-end !important; }
+
+.gap-1 { gap: 4px !important; }
+.gap-2 { gap: 8px !important; }
+.gap-2\.5 { gap: 10px !important; }
+.gap-3 { gap: 14px !important; }
+.gap-4 { gap: 20px !important; }
+
+.w-100 { width: 100% !important; }
+.h-100 { height: 100% !important; }
+.min-vh-100 { min-height: 100vh !important; }
+.min-w-0 { min-width: 0 !important; }
+
+.text-start { text-align: left !important; }
+.text-center { text-align: center !important; }
+.text-end { text-align: right !important; }
+
+.m-0 { margin: 0 !important; }
+.m-3 { margin: 12px !important; }
+.m-4 { margin: 16px !important; }
+.mb-0 { margin-bottom: 0 !important; }
+.mb-1 { margin-bottom: 4px !important; }
+.mb-2 { margin-bottom: 8px !important; }
+.mb-3 { margin-bottom: 12px !important; }
+.mb-4 { margin-bottom: 16px !important; }
+.mt-0 { margin-top: 0 !important; }
+.mt-1 { margin-top: 4px !important; }
+.mt-2 { margin-top: 8px !important; }
+.mt-3 { margin-top: 12px !important; }
+.mt-auto { margin-top: auto !important; }
+.ms-1 { margin-left: 4px !important; }
+.ms-2 { margin-left: 8px !important; }
+.ms-auto { margin-left: auto !important; }
+.me-1 { margin-right: 4px !important; }
+.me-2 { margin-right: 8px !important; }
+
+.p-0 { padding: 0 !important; }
+.p-2 { padding: 8px !important; }
+.p-3 { padding: 12px !important; }
+.p-4 { padding: 16px !important; }
+.p-5 { padding: 24px !important; }
+.px-1 { padding-left: 4px !important; padding-right: 4px !important; }
+.px-2 { padding-left: 8px !important; padding-right: 8px !important; }
+.px-3 { padding-left: 12px !important; padding-right: 12px !important; }
+.px-4 { padding-left: 16px !important; padding-right: 16px !important; }
+.py-1 { padding-top: 4px !important; padding-bottom: 4px !important; }
+.py-2 { padding-top: 8px !important; padding-bottom: 8px !important; }
+.py-3 { padding-top: 12px !important; padding-bottom: 12px !important; }
+.py-4 { padding-top: 16px !important; padding-bottom: 16px !important; }
+.py-5 { padding-top: 24px !important; padding-bottom: 24px !important; }
+
+.text-muted { color: var(--crm-text-muted) !important; }
+.text-dark { color: var(--crm-text-primary) !important; }
+.text-primary { color: var(--crm-blue) !important; }
+.text-danger { color: var(--crm-danger) !important; }
+.text-success { color: var(--crm-success) !important; }
+.fw-bold { font-weight: 700 !important; }
+.fw-semibold { font-weight: 600 !important; }
+.fw-medium { font-weight: 500 !important; }
+.border-0 { border: 0 !important; }
+.border-bottom { border-bottom: 1px solid var(--crm-border) !important; }
+.cursor-pointer { cursor: pointer !important; }
+.position-relative { position: relative !important; }
+
+/* Blazor Error Banner Handling */
+#blazor-error-ui {
+    background: #ef4444;
+    color: #ffffff;
+    bottom: 0;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 10px 20px;
+    position: fixed;
+    width: 100%;
+    z-index: 99999;
+    font-size: 13px;
+    font-weight: 500;
+}
+#blazor-error-ui .reload {
+    color: #ffffff;
+    text-decoration: underline;
+    margin-left: 8px;
+    font-weight: 700;
+}
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 20px;
+    top: 10px;
+    font-size: 14px;
+}

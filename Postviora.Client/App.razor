@@ -1,0 +1,86 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Postviora.Client.Shared
+@using Postviora.Client.Layout
+@using Postviora.Client.Common.Auth
+@using Postviora.Client.Common.Theme
+@inject CustomAuthenticationStateProvider AuthProvider
+@inject NavigationManager Navigation
+
+<CascadingAuthenticationState>
+    <MudThemeProvider Theme="PostvioraTheme.Default" />
+    <MudPopoverProvider />
+    <MudDialogProvider />
+    <MudSnackbarProvider />
+
+    @if (_ready)
+    {
+        <Router AppAssembly="@typeof(App).Assembly">
+            <Found Context="routeData">
+                <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                    <Authorizing>
+                        <AuthLoadingIndicator />
+                    </Authorizing>
+                    <NotAuthorized>
+                        @if (context.User.Identity?.IsAuthenticated != true)
+                        {
+                            <RedirectToLogin />
+                        }
+                        else
+                        {
+                            <MudPaper Elevation="0" Class="p-5 text-center m-4">
+                                <MudText Typo="Typo.h6" Color="Color.Error" Class="fw-semibold mb-1">Access Restricted</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">You do not have permission to view this section.</MudText>
+                                <div>
+                                    <MudButton Variant="Variant.Outlined" Href="/">Return to Dashboard</MudButton>
+                                </div>
+                            </MudPaper>
+                        }
+                    </NotAuthorized>
+                </AuthorizeRouteView>
+                <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+            </Found>
+            <NotFound>
+                <LayoutView Layout="@typeof(MainLayout)">
+                    <MudPaper Elevation="0" Class="p-5 text-center m-4">
+                        <MudText Typo="Typo.h5" Class="fw-bold mb-2">Page Not Found</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">The requested page does not exist.</MudText>
+                        <MudButton Variant="Variant.Filled" Color="Color.Dark" Href="/">Return to Dashboard</MudButton>
+                    </MudPaper>
+                </LayoutView>
+            </NotFound>
+        </Router>
+    }
+    else
+    {
+        <AuthLoadingIndicator />
+    }
+</CascadingAuthenticationState>
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthProvider.RestoreSessionAsync();
+
+        var authState = await AuthProvider.GetAuthenticationStateAsync();
+        var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0].Trim('/');
+
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            if (relativePath.Equals("login", StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo("/", replace: true);
+            }
+        }
+        else
+        {
+            if (!relativePath.Equals("login", StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo("/login", replace: true);
+            }
+        }
+
+        _ready = true;
+    }
+}

@@ -1,0 +1,696 @@
+@page "/settings"
+@attribute [Authorize]
+@using FluentValidation
+@inject ISettingsService SettingsService
+@inject ISchedulerService SchedulerService
+@inject IValidator<UpdateSettingsRequest> SettingsValidator
+@inject IValidator<TestMetaTokenRequest> TestTokenValidator
+@inject ISnackbar Snackbar
+
+<PageTitle>Settings · Postviora</PageTitle>
+
+<div class="d-flex flex-column gap-3">
+    <!-- Header with Breadcrumb & Status -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div>
+            <h1 style="font-size: 22px; font-weight: 800; color: #0f172a; margin: 0 0 4px 0; letter-spacing: -0.2px;">
+                Settings &amp; Integrations
+            </h1>
+            <p style="font-size: 13px; color: #64748b; margin: 0;">
+                Configure Meta Graph API credentials, Google Sheets queue, Google Drive media storage, and automated posting rules.
+            </p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (_settingsModel.IsGoogleConfigured)
+            {
+                <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small" Icon="@Icons.Material.Filled.CloudDone">
+                    Google Cloud Connected
+                </MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small" Icon="@Icons.Material.Filled.CloudQueue">
+                    Google Cloud Setup Required
+                </MudChip>
+            }
+
+            @if (_settingsModel.IsInstagramConfigured)
+            {
+                <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Icon="@Icons.Custom.Brands.Instagram">
+                    Instagram Active (@(_settingsModel.InstagramUsername.StartsWith("@") ? _settingsModel.InstagramUsername : "@" + _settingsModel.InstagramUsername))
+                </MudChip>
+            }
+            @if (_settingsModel.IsFacebookConfigured)
+            {
+                <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small" Icon="@Icons.Custom.Brands.Facebook">
+                    Facebook Active (@(_settingsModel.FacebookPageName))
+                </MudChip>
+            }
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.Save"
+                       OnClick="HandleSaveSettings"
+                       Disabled="@_isSaving"
+                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px; height: 36px;">
+                @if (_isSaving)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" Style="width: 14px; height: 14px;" />
+                    <span>Saving...</span>
+                }
+                else
+                {
+                    <span>Save Changes</span>
+                }
+            </MudButton>
+        </div>
+    </div>
+
+    @if (_isLoading)
+    {
+        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 48px; background: #ffffff; text-align: center;">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Medium" />
+            <div style="margin-top: 12px; font-size: 13px; color: #64748b; font-weight: 500;">Loading configuration...</div>
+        </MudPaper>
+    }
+    else
+    {
+        <MudTabs Elevation="0" Rounded="false" Border="true" Color="Color.Default" Class="postviora-settings-tabs" Style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;">
+            <!-- TAB 1: META GRAPH API & CHANNELS CONFIGURATION -->
+            <MudTabPanel Text="Channels &amp; Meta API" Icon="@Icons.Custom.Brands.Facebook">
+                <div style="padding: 24px;">
+                    <MudForm @ref="_form" Model="@_request" Validation="@(SettingsValidator.ValidateValue())">
+                        <div class="d-flex flex-column gap-4">
+
+                            <!-- SECTION 1: FACEBOOK PAGE CONFIGURATION -->
+                            <div class="postviora-settings-channel-card">
+                                <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="postviora-channel-icon fb">
+                                            <MudIcon Icon="@Icons.Custom.Brands.Facebook" Size="Size.Small" />
+                                        </div>
+                                        <div>
+                                            <div style="font-size: 15px; font-weight: 700; color: #0f172a;">Facebook Page Integration</div>
+                                            <div style="font-size: 12px; color: #64748b;">Publish feed posts and photos to your Facebook Page</div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(_request.FacebookAccessToken))
+                                        {
+                                            <span class="postviora-badge-connected">Configured</span>
+                                        }
+                                        <MudButton Variant="Variant.Outlined"
+                                                   Color="Color.Info"
+                                                   Size="Size.Small"
+                                                   StartIcon="@Icons.Material.Outlined.WifiTethering"
+                                                   OnClick="HandleTestFacebookToken"
+                                                   Disabled="@(_isTestingFbToken || string.IsNullOrWhiteSpace(_request.FacebookAccessToken))"
+                                                   Style="text-transform: none; font-weight: 600; font-size: 12px; border-radius: 6px;">
+                                            @if (_isTestingFbToken)
+                                            {
+                                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" Style="width: 12px; height: 12px;" />
+                                                <span>Testing FB...</span>
+                                            }
+                                            else
+                                            {
+                                                <span>Test FB Token</span>
+                                            }
+                                        </MudButton>
+                                    </div>
+                                </div>
+
+                                @if (_fbTestResult != null)
+                                {
+                                    <div class="postviora-test-alert @(_fbTestResult.IsValid ? "success" : "error") mb-3">
+                                        <MudIcon Icon="@(_fbTestResult.IsValid ? Icons.Material.Outlined.CheckCircle : Icons.Material.Outlined.ErrorOutline)"
+                                                 Color="@(_fbTestResult.IsValid ? Color.Success : Color.Error)"
+                                                 Size="Size.Small" />
+                                        <span style="font-size: 12.5px; font-weight: 600;">@_fbTestResult.Message</span>
+                                    </div>
+                                }
+
+                                <div class="d-flex flex-column gap-3">
+                                    <div>
+                                        <label class="postviora-field-label">Facebook Page Access Token (Permanent / Long-Lived)</label>
+                                        <MudTextField @bind-Value="_request.FacebookAccessToken"
+                                                      For="@(() => _request.FacebookAccessToken)"
+                                                      InputType="@(_showFbToken ? InputType.Text : InputType.Password)"
+                                                      Variant="Variant.Outlined"
+                                                      Margin="Margin.Dense"
+                                                      Adornment="Adornment.End"
+                                                      AdornmentIcon="@(_showFbToken ? Icons.Material.Outlined.Visibility : Icons.Material.Outlined.VisibilityOff)"
+                                                      OnAdornmentClick="() => _showFbToken = !_showFbToken"
+                                                      Placeholder="EAAbgxMr8zRA..."
+                                                      HelperText="Must have 'pages_read_engagement' & 'pages_manage_posts' permissions. Select your Page under 'Page Access Tokens' in Graph API Explorer." />
+                                    </div>
+
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+                                        <div>
+                                            <label class="postviora-field-label">Facebook Page ID</label>
+                                            <MudTextField @bind-Value="_request.FacebookPageId"
+                                                          For="@(() => _request.FacebookPageId)"
+                                                          Variant="Variant.Outlined"
+                                                          Margin="Margin.Dense"
+                                                          Placeholder="e.g. 1203955439467615"
+                                                          HelperText="Numeric Facebook Page ID." />
+                                        </div>
+                                        <div>
+                                            <label class="postviora-field-label">Facebook Page Name</label>
+                                            <MudTextField @bind-Value="_request.FacebookPageName"
+                                                          For="@(() => _request.FacebookPageName)"
+                                                          Variant="Variant.Outlined"
+                                                          Margin="Margin.Dense"
+                                                          Placeholder="e.g. Crow Memes"
+                                                          HelperText="Display name of your connected page." />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SECTION 2: INSTAGRAM CONFIGURATION -->
+                            <div class="postviora-settings-channel-card">
+                                <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="postviora-channel-icon ig">
+                                            <MudIcon Icon="@Icons.Custom.Brands.Instagram" Size="Size.Small" />
+                                        </div>
+                                        <div>
+                                            <div style="font-size: 15px; font-weight: 700; color: #0f172a;">Instagram Professional Feed</div>
+                                            <div style="font-size: 12px; color: #64748b;">Publish carousel &amp; single-photo posts to your Instagram profile</div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(_request.InstagramAccessToken))
+                                        {
+                                            <span class="postviora-badge-connected">Configured</span>
+                                        }
+                                        <MudButton Variant="Variant.Outlined"
+                                                   Color="Color.Primary"
+                                                   Size="Size.Small"
+                                                   StartIcon="@Icons.Material.Outlined.WifiTethering"
+                                                   OnClick="HandleTestInstagramToken"
+                                                   Disabled="@(_isTestingIgToken || string.IsNullOrWhiteSpace(_request.InstagramAccessToken))"
+                                                   Style="text-transform: none; font-weight: 600; font-size: 12px; border-radius: 6px;">
+                                            @if (_isTestingIgToken)
+                                            {
+                                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" Style="width: 12px; height: 12px;" />
+                                                <span>Testing IG...</span>
+                                            }
+                                            else
+                                            {
+                                                <span>Test IG Token</span>
+                                            }
+                                        </MudButton>
+                                    </div>
+                                </div>
+
+                                @if (_igTestResult != null)
+                                {
+                                    <div class="postviora-test-alert @(_igTestResult.IsValid ? "success" : "error") mb-3">
+                                        <MudIcon Icon="@(_igTestResult.IsValid ? Icons.Material.Outlined.CheckCircle : Icons.Material.Outlined.ErrorOutline)"
+                                                 Color="@(_igTestResult.IsValid ? Color.Success : Color.Error)"
+                                                 Size="Size.Small" />
+                                        <span style="font-size: 12.5px; font-weight: 600;">@_igTestResult.Message</span>
+                                    </div>
+                                }
+
+                                <div class="d-flex flex-column gap-3">
+                                    <div>
+                                        <label class="postviora-field-label">Instagram User Access Token (IGAA...)</label>
+                                        <MudTextField @bind-Value="_request.InstagramAccessToken"
+                                                      For="@(() => _request.InstagramAccessToken)"
+                                                      InputType="@(_showIgToken ? InputType.Text : InputType.Password)"
+                                                      Variant="Variant.Outlined"
+                                                      Margin="Margin.Dense"
+                                                      Adornment="Adornment.End"
+                                                      AdornmentIcon="@(_showIgToken ? Icons.Material.Outlined.Visibility : Icons.Material.Outlined.VisibilityOff)"
+                                                      OnAdornmentClick="() => _showIgToken = !_showIgToken"
+                                                      Placeholder="IGAAPZ..."
+                                                      HelperText="Instagram Graph API token used for publishing feed posts." />
+                                    </div>
+
+                                    <div>
+                                        <label class="postviora-field-label">Instagram Username</label>
+                                        <MudTextField @bind-Value="_request.InstagramUsername"
+                                                      For="@(() => _request.InstagramUsername)"
+                                                      Variant="Variant.Outlined"
+                                                      Margin="Margin.Dense"
+                                                      Placeholder="e.g. crowmemes"
+                                                      HelperText="Your public Instagram profile handle." />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SECTION 3: META APP CREDENTIALS -->
+                            <div class="postviora-settings-channel-card">
+                                <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 12px;">
+                                    Meta Developer App Credentials (Optional)
+                                </div>
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+                                    <div>
+                                        <label class="postviora-field-label">Meta App ID (Client ID)</label>
+                                        <MudTextField @bind-Value="_request.MetaAppId"
+                                                      For="@(() => _request.MetaAppId)"
+                                                      Variant="Variant.Outlined"
+                                                      Margin="Margin.Dense"
+                                                      Placeholder="e.g. 102938475610293" />
+                                    </div>
+                                    <div>
+                                        <label class="postviora-field-label">Meta App Secret</label>
+                                        <MudTextField @bind-Value="_request.MetaAppSecret"
+                                                      For="@(() => _request.MetaAppSecret)"
+                                                      InputType="@(_showSecret ? InputType.Text : InputType.Password)"
+                                                      Variant="Variant.Outlined"
+                                                      Margin="Margin.Dense"
+                                                      Adornment="Adornment.End"
+                                                      AdornmentIcon="@(_showSecret ? Icons.Material.Outlined.Visibility : Icons.Material.Outlined.VisibilityOff)"
+                                                      OnAdornmentClick="() => _showSecret = !_showSecret"
+                                                      Placeholder="••••••••••••••••" />
+                                    </div>
+                                    <div>
+                                        <label class="postviora-field-label">Meta Graph API Version</label>
+                                        <MudTextField @bind-Value="_request.MetaApiVersion"
+                                                      For="@(() => _request.MetaApiVersion)"
+                                                      Variant="Variant.Outlined"
+                                                      Margin="Margin.Dense"
+                                                      Placeholder="v21.0" />
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </MudForm>
+                </div>
+            </MudTabPanel>
+
+            <!-- TAB 2: GOOGLE CLOUD & POST QUEUE CONFIGURATION -->
+            <MudTabPanel Text="Google Cloud &amp; Queue" Icon="@Icons.Material.Filled.CloudQueue">
+                <div style="padding: 24px;">
+                    <div class="d-flex flex-column gap-4">
+                        <div class="postviora-settings-channel-card">
+                            <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="postviora-channel-icon google">
+                                        <MudIcon Icon="@Icons.Material.Filled.CloudDone" Size="Size.Small" />
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 15px; font-weight: 700; color: #0f172a;">Google Sheets &amp; Drive Integration</div>
+                                        <div style="font-size: 12px; color: #64748b;">Read social queue from Google Sheet and stream media from Google Drive with 0 local dependencies.</div>
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    @if (_settingsModel.IsGoogleConfigured)
+                                    {
+                                        <span class="postviora-badge-connected">Connected</span>
+                                    }
+                                    <MudButton Variant="Variant.Outlined"
+                                               Color="Color.Info"
+                                               Size="Size.Small"
+                                               StartIcon="@Icons.Material.Filled.Bolt"
+                                               OnClick="HandleTestGoogleConnection"
+                                               Disabled="@(_isTestingGoogle || string.IsNullOrWhiteSpace(_request.GoogleSpreadsheetId) || string.IsNullOrWhiteSpace(_request.GoogleDriveFolderId))"
+                                               Style="text-transform: none; font-weight: 600; font-size: 12px; border-radius: 6px;">
+                                        @if (_isTestingGoogle)
+                                        {
+                                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" Style="width: 12px; height: 12px;" />
+                                            <span>Verifying...</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Test Google Sheet &amp; Drive Access</span>
+                                        }
+                                    </MudButton>
+                                </div>
+                            </div>
+
+                            @if (_googleTestResult != null)
+                            {
+                                <div class="postviora-test-alert @(_googleTestResult.Success ? "success" : "error") mb-3">
+                                    <MudIcon Icon="@(_googleTestResult.Success ? Icons.Material.Outlined.CheckCircle : Icons.Material.Outlined.ErrorOutline)"
+                                             Color="@(_googleTestResult.Success ? Color.Success : Color.Error)"
+                                             Size="Size.Small" />
+                                    <div>
+                                        <div style="font-size: 12.5px; font-weight: 600;">@_googleTestResult.Message</div>
+                                        @if (_googleTestResult.Success)
+                                        {
+                                            <div class="mt-1" style="font-size: 11.5px; opacity: 0.85;">
+                                                <span>Account: <strong>@_googleTestResult.ServiceAccountEmail</strong> · Sheet: <strong>@_googleTestResult.SheetTitle (@_googleTestResult.RowsCount rows)</strong> · Drive: <strong>@_googleTestResult.DriveFolderName (@_googleTestResult.DriveImagesCount images)</strong></span>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="d-flex flex-column gap-3">
+                                <div>
+                                    <label class="postviora-field-label">Google Spreadsheet ID or URL</label>
+                                    <MudTextField @bind-Value="_request.GoogleSpreadsheetId"
+                                                  For="@(() => _request.GoogleSpreadsheetId)"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  Placeholder="https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit"
+                                                  HelperText="Full URL or ID of your post queue Google Sheet. Remember to share the sheet with your Service Account email as Editor." />
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+                                    <div>
+                                        <label class="postviora-field-label">Sheet Tab Name</label>
+                                        <MudTextField @bind-Value="_request.GoogleSheetName"
+                                                      For="@(() => _request.GoogleSheetName)"
+                                                      Variant="Variant.Outlined"
+                                                      Margin="Margin.Dense"
+                                                      Placeholder="Sheet1"
+                                                      HelperText="Tab name in the spreadsheet (defaults to Sheet1)." />
+                                    </div>
+                                    <div>
+                                        <label class="postviora-field-label">Auto-Post Timer Interval</label>
+                                        <MudSelect @bind-Value="_request.SchedulerIntervalMinutes"
+                                                   Variant="Variant.Outlined"
+                                                   Margin="Margin.Dense"
+                                                   HelperText="How frequently Postviora's background engine checks for the next post.">
+                                            <MudSelectItem Value="5">Every 5 Minutes (Testing)</MudSelectItem>
+                                            <MudSelectItem Value="15">Every 15 Minutes</MudSelectItem>
+                                            <MudSelectItem Value="30">Every 30 Minutes (Recommended)</MudSelectItem>
+                                            <MudSelectItem Value="60">Every 1 Hour</MudSelectItem>
+                                            <MudSelectItem Value="120">Every 2 Hours</MudSelectItem>
+                                            <MudSelectItem Value="240">Every 4 Hours</MudSelectItem>
+                                            <MudSelectItem Value="1440">Once a Day (24 Hours)</MudSelectItem>
+                                        </MudSelect>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="postviora-field-label">Google Drive Images Folder ID or URL</label>
+                                    <MudTextField @bind-Value="_request.GoogleDriveFolderId"
+                                                  For="@(() => _request.GoogleDriveFolderId)"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  Placeholder="https://drive.google.com/drive/folders/1a2b3c4d5e6f7g8h9i..."
+                                                  HelperText="Google Drive folder where your post images are uploaded. Share this folder with your Service Account email as Viewer." />
+                                </div>
+
+                                <div>
+                                    <div class="d-flex align-items-center justify-content-between mb-1">
+                                        <label class="postviora-field-label mb-0">Google Cloud Service Account Credentials (JSON)</label>
+                                        @if (_settingsModel.HasGoogleCredentials && !string.IsNullOrWhiteSpace(_settingsModel.GoogleServiceAccountEmail))
+                                        {
+                                            <span style="font-size: 11.5px; color: #16a34a; font-weight: 600; display: flex; align-items: center; gap: 4px;">
+                                                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Style="font-size: 14px;" />
+                                                <span>Active: @_settingsModel.GoogleServiceAccountEmail</span>
+                                            </span>
+                                        }
+                                    </div>
+                                    <MudTextField @bind-Value="_request.GoogleServiceAccountJson"
+                                                  For="@(() => _request.GoogleServiceAccountJson)"
+                                                  InputType="@(_showGoogleJson ? InputType.Text : InputType.Password)"
+                                                  Variant="Variant.Outlined"
+                                                  Lines="@(_showGoogleJson ? 5 : 1)"
+                                                  Margin="Margin.Dense"
+                                                  Adornment="Adornment.End"
+                                                  AdornmentIcon="@(_showGoogleJson ? Icons.Material.Outlined.Visibility : Icons.Material.Outlined.VisibilityOff)"
+                                                  OnAdornmentClick="() => _showGoogleJson = !_showGoogleJson"
+                                                  Placeholder="@(_settingsModel.HasGoogleCredentials ? "•••••••• (Key saved securely in database. Paste here only to replace)" : "{\"type\": \"service_account\", ...}")"
+                                                  HelperText="@(_settingsModel.HasGoogleCredentials ? $"Service Account is securely saved in DB ({_settingsModel.GoogleServiceAccountEmail}). Paste new JSON only if you wish to update." : "Paste the entire contents of your Google Service Account JSON key.")" />
+                                </div>
+
+                                <div class="d-flex align-items-center justify-content-between p-3 rounded" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                                    <div>
+                                        <div class="fw-bold" style="font-size: 13px;">Enable Background Auto-Post Engine</div>
+                                        <div class="text-muted" style="font-size: 11.5px;">Posts automatically from Google Sheet according to your schedule interval.</div>
+                                    </div>
+                                    <MudSwitch @bind-Value="_request.SchedulerEnabled" Color="Color.Success" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </MudTabPanel>
+        </MudTabs>
+    }
+</div>
+
+<style>
+    .postviora-settings-tabs .mud-tabs-tabbar {
+        border-bottom: 1px solid #e2e8f0 !important;
+        background-color: #f8fafc !important;
+        border-top-left-radius: 8px !important;
+        border-top-right-radius: 8px !important;
+    }
+
+    .postviora-settings-channel-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 20px;
+        background: #ffffff;
+    }
+
+    .postviora-channel-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .postviora-channel-icon.fb {
+        background: rgba(24, 119, 242, 0.1);
+        color: #1877f2;
+    }
+
+    .postviora-channel-icon.ig {
+        background: rgba(225, 48, 108, 0.1);
+        color: #e1306c;
+    }
+
+    .postviora-channel-icon.google {
+        background: rgba(16, 185, 129, 0.1);
+        color: #10b981;
+    }
+
+    .postviora-field-label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+        margin-bottom: 4px;
+    }
+
+    .postviora-badge-connected {
+        font-size: 11px;
+        font-weight: 700;
+        color: #16a34a;
+        background: rgba(22, 163, 74, 0.1);
+        padding: 2px 8px;
+        border-radius: 12px;
+    }
+
+    .postviora-test-alert {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 6px;
+    }
+
+    .postviora-test-alert.success {
+        background: rgba(22, 163, 74, 0.08);
+        border: 1px solid rgba(22, 163, 74, 0.2);
+        color: #15803d;
+    }
+
+    .postviora-test-alert.error {
+        background: rgba(220, 38, 38, 0.08);
+        border: 1px solid rgba(220, 38, 38, 0.2);
+        color: #b91c1c;
+    }
+</style>
+
+@code {
+    private MudForm? _form;
+    private AppSettingsResponse _settingsModel = new();
+    private UpdateSettingsRequest _request = new();
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _showFbToken;
+    private bool _showIgToken;
+    private bool _showSecret;
+    private bool _showGoogleJson;
+    private bool _isTestingFbToken;
+    private bool _isTestingIgToken;
+    private bool _isTestingGoogle;
+    private TestMetaTokenResponse? _fbTestResult;
+    private TestMetaTokenResponse? _igTestResult;
+    private TestGoogleConnectionResponse? _googleTestResult;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSettingsAsync();
+    }
+
+    private async Task LoadSettingsAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var res = await SettingsService.GetAllSettingsAsync();
+            if (res.Success && res.Data != null)
+            {
+                _settingsModel = res.Data;
+                _request = new UpdateSettingsRequest
+                {
+                    MetaAppId = _settingsModel.MetaAppId,
+                    MetaAppSecret = _settingsModel.MetaAppSecret,
+                    MetaAccessToken = _settingsModel.MetaAccessToken,
+                    FacebookAccessToken = _settingsModel.FacebookAccessToken,
+                    FacebookPageId = _settingsModel.FacebookPageId,
+                    FacebookPageName = _settingsModel.FacebookPageName,
+                    InstagramAccessToken = _settingsModel.InstagramAccessToken,
+                    InstagramUsername = _settingsModel.InstagramUsername,
+                    MetaApiVersion = _settingsModel.MetaApiVersion,
+                    GoogleSpreadsheetId = _settingsModel.GoogleSpreadsheetId,
+                    GoogleSheetName = _settingsModel.GoogleSheetName,
+                    GoogleDriveFolderId = _settingsModel.GoogleDriveFolderId,
+                    SchedulerIntervalMinutes = _settingsModel.SchedulerIntervalMinutes,
+                    SchedulerEnabled = _settingsModel.SchedulerEnabled
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading configuration: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task HandleSaveSettings()
+    {
+        if (_form != null)
+        {
+            await _form.ValidateAsync();
+            if (!_form.IsValid)
+            {
+                Snackbar.Add("Please correct the validation errors before saving.", Severity.Warning);
+                return;
+            }
+        }
+
+        _isSaving = true;
+        try
+        {
+            var res = await SettingsService.UpdateSettingsAsync(_request);
+            if (res.Success && res.Data != null)
+            {
+                _settingsModel = res.Data;
+                Snackbar.Add("Settings saved successfully!", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to save settings: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task HandleTestFacebookToken()
+    {
+        if (string.IsNullOrWhiteSpace(_request.FacebookAccessToken)) return;
+        _isTestingFbToken = true;
+        _fbTestResult = null;
+
+        try
+        {
+            var testReq = new TestMetaTokenRequest
+            {
+                AccessToken = _request.FacebookAccessToken,
+                Platform = "facebook",
+                PageId = _request.FacebookPageId,
+                ApiVersion = _request.MetaApiVersion
+            };
+
+            var res = await SettingsService.TestMetaTokenAsync(testReq);
+            _fbTestResult = res.Data ?? new TestMetaTokenResponse { IsValid = false, Message = res.Message };
+            Snackbar.Add(_fbTestResult.Message, _fbTestResult.IsValid ? Severity.Success : Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            _fbTestResult = new TestMetaTokenResponse { IsValid = false, Message = ex.Message };
+            Snackbar.Add($"Test failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isTestingFbToken = false;
+        }
+    }
+
+    private async Task HandleTestInstagramToken()
+    {
+        if (string.IsNullOrWhiteSpace(_request.InstagramAccessToken)) return;
+        _isTestingIgToken = true;
+        _igTestResult = null;
+
+        try
+        {
+            var testReq = new TestMetaTokenRequest
+            {
+                AccessToken = _request.InstagramAccessToken,
+                Platform = "instagram",
+                ApiVersion = _request.MetaApiVersion
+            };
+
+            var res = await SettingsService.TestMetaTokenAsync(testReq);
+            _igTestResult = res.Data ?? new TestMetaTokenResponse { IsValid = false, Message = res.Message };
+            Snackbar.Add(_igTestResult.Message, _igTestResult.IsValid ? Severity.Success : Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            _igTestResult = new TestMetaTokenResponse { IsValid = false, Message = ex.Message };
+            Snackbar.Add($"Test failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isTestingIgToken = false;
+        }
+    }
+
+    private async Task HandleTestGoogleConnection()
+    {
+        _isTestingGoogle = true;
+        _googleTestResult = null;
+
+        try
+        {
+            var req = new TestGoogleConnectionRequest
+            {
+                GoogleSpreadsheetId = _request.GoogleSpreadsheetId,
+                GoogleSheetName = _request.GoogleSheetName,
+                GoogleDriveFolderId = _request.GoogleDriveFolderId,
+                GoogleServiceAccountJson = _request.GoogleServiceAccountJson
+            };
+
+            var res = await SchedulerService.TestGoogleConnectionAsync(req);
+            _googleTestResult = res.Data ?? new TestGoogleConnectionResponse { Success = false, Message = res.Message };
+            Snackbar.Add(_googleTestResult.Message, _googleTestResult.Success ? Severity.Success : Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            _googleTestResult = new TestGoogleConnectionResponse { Success = false, Message = ex.Message };
+            Snackbar.Add($"Test failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isTestingGoogle = false;
+        }
+    }
+}

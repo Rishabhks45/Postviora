@@ -1,0 +1,6 @@
+@Postviora.Api_HostAddress = http://localhost:5128
+
+GET {{Postviora.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

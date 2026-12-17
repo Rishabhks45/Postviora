@@ -1,0 +1,15 @@
+[
+  {
+    "Name": "Start Both (API + Client)",
+    "Projects": [
+      {
+        "Path": "Postviora.Api\\Postviora.Api.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "Postviora.Client\\Postviora.Client.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]

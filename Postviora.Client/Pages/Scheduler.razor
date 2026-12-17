@@ -1,0 +1,1391 @@
+@page "/scheduler"
+@attribute [Authorize]
+@inject ISchedulerService SchedulerService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+
+<PageTitle>Cloud Post Scheduler · Postviora</PageTitle>
+
+<div class="postviora-scheduler-container">
+    <!-- 1. Header with Breadcrumb & Primary Actions -->
+    <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                <span class="postviora-breadcrumb-tag">Automation / Google Cloud Queue</span>
+                <span class="postviora-status-pill-subtle">
+                    @if (_status?.IsGoogleConfigured == true)
+                    {
+                        <span class="dot dot-green"></span>
+                        <span>Google Sheet & Drive: Connected</span>
+                    }
+                    else
+                    {
+                        <span class="dot dot-amber"></span>
+                        <span>Google Cloud: Setup Required</span>
+                    }
+                </span>
+                <span class="postviora-status-pill-subtle">
+                    @if (_status?.IsEnabled == true)
+                    {
+                        <span class="dot pulse-green"></span>
+                        <span>Auto-Dispatch: Active (Every @(_status.IntervalMinutes)m)</span>
+                    }
+                    else
+                    {
+                        <span class="dot dot-gray"></span>
+                        <span>Auto-Dispatch: Paused</span>
+                    }
+                </span>
+            </div>
+            <h1 class="postviora-page-title">Google Sheets & Drive Post Scheduler</h1>
+            <p class="postviora-page-subtitle">
+                Automate social posting directly from your Google Sheet and Google Drive images with zero local dependencies and duplicate protection.
+            </p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.Refresh"
+                       OnClick="LoadQueueDataAsync"
+                       Disabled="_isLoading || _isExecuting"
+                       Class="postviora-btn-secondary"
+                       Size="Size.Small">
+                Refresh
+            </MudButton>
+
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Tune"
+                       OnClick='() => Navigation.NavigateTo("/settings")'
+                       Disabled="_isLoading || _isExecuting"
+                       Class="postviora-btn-secondary"
+                       Size="Size.Small">
+                Google Cloud Settings
+            </MudButton>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Success"
+                       StartIcon="@Icons.Material.Filled.Bolt"
+                       OnClick="@(() => TriggerManualRunAsync(null))"
+                       Disabled="_isLoading || _isExecuting || (_status?.PendingItems ?? 0) == 0 || !(_status?.IsGoogleConfigured ?? false)"
+                       Class="postviora-btn-accent"
+                       Size="Size.Small">
+                @if (_isExecuting && !_manualRowIndex.HasValue)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" Style="width: 14px; height: 14px;" />
+                    <span>Posting Next...</span>
+                }
+                else
+                {
+                    <span>⚡ Run Scheduler Now (Manual)</span>
+                }
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- 2. Responsive 4-Column Stats Ribbon (Pure CSS Grid) -->
+    <div class="postviora-stats-grid mb-4">
+        <!-- Card 1: Total In Google Sheet -->
+        <div class="postviora-stat-card">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="postviora-stat-label">Total In Sheet</span>
+                <div class="postviora-stat-icon-wrap" style="background: rgba(34, 197, 94, 0.1); color: #16a34a;">
+                    <MudIcon Icon="@Icons.Material.Filled.TableChart" Size="Size.Small" />
+                </div>
+            </div>
+            <div class="postviora-stat-value">@(_status?.TotalQueueItems ?? 0)</div>
+            <div class="postviora-stat-sub">Rows loaded from Google Sheet</div>
+        </div>
+
+        <!-- Card 2: Ready To Post -->
+        <div class="postviora-stat-card">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="postviora-stat-label">Ready To Post</span>
+                <div class="postviora-stat-icon-wrap" style="background: rgba(16, 185, 129, 0.1); color: #10b981;">
+                    <MudIcon Icon="@Icons.Material.Filled.ScheduleSend" Size="Size.Small" />
+                </div>
+            </div>
+            <div class="postviora-stat-value" style="color: #059669;">@(_status?.PendingItems ?? 0)</div>
+            <div class="postviora-stat-sub">Valid Drive images ready for dispatch</div>
+        </div>
+
+        <!-- Card 3: Duplicate Protected -->
+        <div class="postviora-stat-card">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="postviora-stat-label">Duplicate Protected</span>
+                <div class="postviora-stat-icon-wrap" style="background: rgba(245, 158, 11, 0.1); color: #f59e0b;">
+                    <MudIcon Icon="@Icons.Material.Filled.Shield" Size="Size.Small" />
+                </div>
+            </div>
+            <div class="postviora-stat-value" style="color: #d97706;">@(_status?.DuplicateItems ?? 0)</div>
+            <div class="postviora-stat-sub">Skipped — already in post history</div>
+        </div>
+
+        <!-- Card 4: Successfully Published -->
+        <div class="postviora-stat-card">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="postviora-stat-label">Published</span>
+                <div class="postviora-stat-icon-wrap" style="background: rgba(37, 99, 235, 0.1); color: #2563eb;">
+                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />
+                </div>
+            </div>
+            <div class="postviora-stat-value">@(_status?.PublishedItems ?? 0)</div>
+            <div class="postviora-stat-sub">Marked published in Google Sheet</div>
+        </div>
+    </div>
+
+    <!-- 3. Engine Control Banner -->
+    <div class="postviora-engine-banner mb-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="postviora-engine-avatar">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudDone" Size="Size.Medium" Style="color: #10b981;" />
+                </div>
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="postviora-engine-title">Cloud Automation Engine</span>
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Color="@(_status?.IsEnabled == true ? Color.Success : Color.Default)"
+                                 Variant="Variant.Filled"
+                                 Class="postviora-badge-chip">
+                            @(_status?.IsEnabled == true ? "ACTIVE RUNNER" : "PAUSED")
+                        </MudChip>
+                        @if (_status?.IsGoogleConfigured == true)
+                        {
+                            <span class="postviora-badge-pill">Google Cloud Connected</span>
+                        }
+                    </div>
+                    <div class="postviora-engine-sub mt-1">
+                        @if (_status?.IsGoogleConfigured == true)
+                        {
+                            <span>Sheet: <strong>@(_status.GoogleSpreadsheetId.Length > 20 ? _status.GoogleSpreadsheetId[..20] + "..." : _status.GoogleSpreadsheetId) (@(_status.GoogleSheetName))</strong></span>
+                            <span class="mx-2 text-muted">·</span>
+                            <span>Drive Folder: <strong>@(_status.GoogleDriveFolderId.Length > 20 ? _status.GoogleDriveFolderId[..20] + "..." : _status.GoogleDriveFolderId)</strong></span>
+                            <span class="mx-2 text-muted">·</span>
+                            <span>Interval: <strong>@(_status.IntervalMinutes) min</strong></span>
+                            @if (_status.NextRunAt.HasValue && _status.IsEnabled)
+                            {
+                                <span class="mx-2 text-muted">·</span>
+                                <span>Next Check: <strong>@FormatNextRun(_status.NextRunAt.Value)</strong></span>
+                            }
+                        }
+                        else
+                        {
+                            <span class="text-warning">Google Sheet and Google Drive are not configured. Click 'Google Cloud Settings' to set up credentials.</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-3">
+                <div class="text-end d-none d-md-block">
+                    <div style="font-size: 11px; font-weight: 600; color: #64748b;">AUTOMATIC RUNNER</div>
+                    <div style="font-size: 12px; color: #0f172a; font-weight: 500;">
+                        @(_status?.IsEnabled == true ? "Dispatches posts automatically" : "Click switch to enable auto-post")
+                    </div>
+                </div>
+                <MudSwitch T="bool"
+                           Value="@(_status?.IsEnabled ?? false)"
+                           ValueChanged="OnToggleAutoSchedulerAsync"
+                           Color="Color.Success"
+                           Size="Size.Medium"
+                           Disabled="_isTogglingSettings || !(_status?.IsGoogleConfigured ?? false)" />
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_status?.LastExecutionMessage))
+        {
+            <div class="postviora-execution-banner mt-3">
+                <div class="d-flex align-items-center gap-2">
+                    <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Style="color: #64748b;" />
+                    <span style="font-size: 12px; color: #334155;">
+                        <strong>Last Dispatch:</strong> @_status.LastExecutionMessage
+                        @if (_status.LastRunAt.HasValue)
+                        {
+                            <span class="text-muted ms-1">(@FormatRelativeTime(_status.LastRunAt.Value))</span>
+                        }
+                    </span>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- 4. Filter Bar & Search Toolbar -->
+    <div class="postviora-toolbar-container mb-4">
+        <div class="d-flex align-items-center gap-1 flex-wrap">
+            <button type="button"
+                    class="postviora-filter-pill @(_selectedFilter == "all" ? "active" : "")"
+                    @onclick='@(() => SetFilter("all"))'>
+                All Rows
+                <span class="postviora-filter-count">@_queueItems.Count</span>
+            </button>
+
+            <button type="button"
+                    class="postviora-filter-pill @(_selectedFilter == "pending" ? "active" : "")"
+                    @onclick='@(() => SetFilter("pending"))'>
+                <MudIcon Icon="@Icons.Material.Filled.Pending" Size="Size.Small" Class="me-1" Style="font-size: 14px;" />
+                Ready to Post
+                <span class="postviora-filter-count">@_queueItems.Count(i => i.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase) && !i.IsDuplicate && i.FileExists)</span>
+            </button>
+
+            <button type="button"
+                    class="postviora-filter-pill @(_selectedFilter == "duplicate" ? "active" : "")"
+                    @onclick='@(() => SetFilter("duplicate"))'>
+                <MudIcon Icon="@Icons.Material.Filled.Shield" Size="Size.Small" Class="me-1" Style="font-size: 14px; color: #f59e0b;" />
+                Duplicate in History
+                <span class="postviora-filter-count">@_queueItems.Count(i => i.IsDuplicate)</span>
+            </button>
+
+            <button type="button"
+                    class="postviora-filter-pill @(_selectedFilter == "published" ? "active" : "")"
+                    @onclick='@(() => SetFilter("published"))'>
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Class="me-1" Style="font-size: 14px; color: #10b981;" />
+                Published
+                <span class="postviora-filter-count">@_queueItems.Count(i => i.Status.Equals("Published", StringComparison.OrdinalIgnoreCase))</span>
+            </button>
+
+            <button type="button"
+                    class="postviora-filter-pill @(_selectedFilter == "missing" ? "active" : "")"
+                    @onclick='@(() => SetFilter("missing"))'>
+                <MudIcon Icon="@Icons.Material.Filled.BrokenImage" Size="Size.Small" Class="me-1" Style="font-size: 14px; color: #ef4444;" />
+                Missing in Drive
+                <span class="postviora-filter-count">@_queueItems.Count(i => !i.FileExists && !i.Status.Equals("Published", StringComparison.OrdinalIgnoreCase))</span>
+            </button>
+        </div>
+
+        <div class="postviora-search-wrap">
+            <MudTextField @bind-Value="_searchQuery"
+                          Placeholder="Search image name, caption, tags..."
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          Clearable="true"
+                          Class="postviora-search-input" />
+        </div>
+    </div>
+
+    <!-- 5. Queue Items Table -->
+    @if (_isLoading)
+    {
+        <div class="postviora-loading-box">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Medium" />
+            <span class="mt-3" style="font-size: 13px; color: #64748b; font-weight: 500;">Connecting to Google Sheets & verifying Drive images against post history...</span>
+        </div>
+    }
+    else if (_status?.IsGoogleConfigured != true)
+    {
+        <div class="postviora-empty-box">
+            <div class="postviora-empty-icon-wrap" style="background: rgba(37, 99, 235, 0.08); color: #2563eb;">
+                <MudIcon Icon="@Icons.Material.Filled.CloudQueue" Size="Size.Large" />
+            </div>
+            <div class="postviora-empty-title">Connect Your Google Cloud Account</div>
+            <div class="postviora-empty-sub">
+                Postviora reads social posts directly from your Google Sheet and downloads media from your Google Drive folder with 0 local dependencies.
+            </div>
+            <div class="mt-4">
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Settings"
+                           OnClick='() => Navigation.NavigateTo("/settings")'
+                           Size="Size.Medium">
+                    Configure in Settings
+                </MudButton>
+            </div>
+        </div>
+    }
+    else if (FilteredItems.Count == 0)
+    {
+        <div class="postviora-empty-box">
+            <div class="postviora-empty-icon-wrap">
+                <MudIcon Icon="@Icons.Material.Filled.PlaylistRemove" Size="Size.Large" Style="color: #94a3b8;" />
+            </div>
+            <div class="postviora-empty-title">No items found in Google Sheet</div>
+            <div class="postviora-empty-sub">
+                @if (!string.IsNullOrWhiteSpace(_searchQuery) || _selectedFilter != "all")
+                {
+                    <span>No queue items matched your search or status filter. Try clearing filters.</span>
+                }
+                else
+                {
+                    <span>Check your Google Sheet <strong>@(_status.GoogleSpreadsheetId)</strong> to ensure it has rows with column headers: <code>Image</code>, <code>Caption</code>, <code>Tags</code>, <code>Platforms</code>, <code>Status</code>.</span>
+                }
+            </div>
+            <div class="mt-3">
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Refresh"
+                           OnClick="LoadQueueDataAsync"
+                           Size="Size.Small">
+                    Reload Google Sheet
+                </MudButton>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="postviora-table-card">
+            <MudTable Items="FilteredItems"
+                      Hover="true"
+                      Dense="false"
+                      Elevation="0"
+                      Class="postviora-queue-table"
+                      Breakpoint="Breakpoint.None">
+                <HeaderContent>
+                    <MudTh Style="width: 60px;">#</MudTh>
+                    <MudTh Style="width: 250px;">GOOGLE DRIVE IMAGE</MudTh>
+                    <MudTh>CAPTION & HASHTAGS</MudTh>
+                    <MudTh Style="width: 140px;">PLATFORMS</MudTh>
+                    <MudTh Style="width: 140px;">SCHEDULE (IST if no offset)</MudTh>
+                    <MudTh Style="width: 200px;">HISTORY / DUPLICATE STATUS</MudTh>
+                    <MudTh Style="width: 140px; text-align: right;">MANUAL ACTION</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <!-- Row Index -->
+                    <MudTd>
+                        <span class="postviora-row-num">@(context.RowIndex + 1)</span>
+                    </MudTd>
+
+                    <!-- Image / File in Google Drive -->
+                    <MudTd>
+                        <div class="d-flex align-items-center gap-2.5">
+                            <div class="postviora-img-thumb-wrap">
+                                @if (context.FileExists)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Filled.CloudDone" Size="Size.Medium" Style="color: #10b981;" />
+                                }
+                                else
+                                {
+                                    <MudIcon Icon="@Icons.Material.Filled.CloudOff" Size="Size.Medium" Style="color: #ef4444;" />
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <div class="postviora-file-title text-truncate" title="@context.ImageName">
+                                    @context.ImageName
+                                </div>
+                                <div class="postviora-file-sub">
+                                    @if (context.FileExists)
+                                    {
+                                        <span class="text-success"><MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" Style="font-size: 11px;" /> Found in Drive</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-danger"><MudIcon Icon="@Icons.Material.Filled.Close" Size="Size.Small" Style="font-size: 11px;" /> Not in Drive Folder</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </MudTd>
+
+                    <!-- Caption & Tags -->
+                    <MudTd>
+                        <div class="postviora-caption-cell">
+                            @if (!string.IsNullOrWhiteSpace(context.Caption))
+                            {
+                                <div class="postviora-caption-text text-truncate" title="@context.Caption">
+                                    @context.Caption
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="text-muted" style="font-style: italic;">No caption</span>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(context.Tags))
+                            {
+                                <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
+                                    @foreach (var tag in context.Tags.Split([' ', ',', '#'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(4))
+                                    {
+                                        <span class="postviora-tag-pill">#@tag</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </MudTd>
+
+                    <!-- Platforms -->
+                    <MudTd>
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            @if (string.IsNullOrWhiteSpace(context.Platforms) || context.Platforms.Contains("facebook", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span class="postviora-platform-chip fb" title="Facebook Page">
+                                    <MudIcon Icon="@Icons.Custom.Brands.Facebook" Size="Size.Small" Style="font-size: 12px;" />
+                                    <span>FB</span>
+                                </span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(context.Platforms) && context.Platforms.Contains("instagram", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span class="postviora-platform-chip ig" title="Instagram">
+                                    <MudIcon Icon="@Icons.Custom.Brands.Instagram" Size="Size.Small" Style="font-size: 12px;" />
+                                    <span>IG</span>
+                                </span>
+                            }
+                        </div>
+                    </MudTd>
+
+                    <!-- Schedule Time -->
+                    <MudTd>
+                        <div style="font-size: 12px; color: #475569;">
+                            @if (!string.IsNullOrWhiteSpace(context.ScheduleTime))
+                            {
+                                <span>@context.ScheduleTime</span>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Manual only</MudText>
+                            }
+                        </div>
+                    </MudTd>
+
+                    <!-- Duplicate & History Check -->
+                    <MudTd>
+                        @if (context.IsDuplicate)
+                        {
+                            <div class="postviora-status-badge duplicate" title="Duplicate detected in database post history">
+                                <MudIcon Icon="@Icons.Material.Filled.Shield" Size="Size.Small" Style="font-size: 13px;" />
+                                <div>
+                                    <div class="fw-bold" style="font-size: 11px;">DUPLICATE PREVENTED</div>
+                                    <div style="font-size: 10px; opacity: 0.85;">
+                                        @if (context.DuplicatePublishedAt.HasValue)
+                                        {
+                                            <span>Posted @FormatRelativeTime(context.DuplicatePublishedAt.Value)</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Already in Post History</span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else if (context.Status.Equals("Published", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <div class="postviora-status-badge published">
+                                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Style="font-size: 13px;" />
+                                <span>Published</span>
+                            </div>
+                        }
+                        else if (!context.FileExists)
+                        {
+                            <div class="postviora-status-badge missing">
+                                <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Small" Style="font-size: 13px;" />
+                                <span>Missing in Drive</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="postviora-status-badge ready">
+                                <span class="dot-ready"></span>
+                                <span>Ready to Post</span>
+                            </div>
+                        }
+                    </MudTd>
+
+                    <!-- Manual Action -->
+                    <MudTd Style="text-align: right;">
+                        @if (context.Status.Equals("Published", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <MudButton Variant="Variant.Text"
+                                       Color="Color.Default"
+                                       Disabled="true"
+                                       Size="Size.Small"
+                                       Class="postviora-btn-table">
+                                ✓ Done
+                            </MudButton>
+                        }
+                        else if (context.IsDuplicate)
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Warning" Size="Size.Small" Disabled="true">Duplicate blocked</MudButton>
+                        }
+                        else if (!context.FileExists)
+                        {
+                            <MudButton Variant="Variant.Text"
+                                       Color="Color.Error"
+                                       Disabled="true"
+                                       Size="Size.Small"
+                                       Class="postviora-btn-table">
+                                Missing
+                            </MudButton>
+                        }
+                        else
+                        {
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
+                                       Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.Send"
+                                       OnClick="@(() => TriggerManualRunAsync(context.RowIndex))"
+                                       Disabled="_isExecuting"
+                                       Class="postviora-btn-table primary">
+                                @if (_isExecuting && _manualRowIndex == context.RowIndex)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Style="width: 12px; height: 12px;" />
+                                }
+                                else
+                                {
+                                    <span>Post Now</span>
+                                }
+                            </MudButton>
+                        }
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </div>
+    }
+</div>
+
+<!-- 6. Google Cloud Settings Modal -->
+<MudDialog @bind-Visible="_settingsDialogOpen" Options="@(new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true })">
+    <TitleContent>
+        <div class="d-flex align-items-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.CloudQueue" Color="Color.Primary" />
+            <span class="fw-bold" style="font-size: 16px;">Google Cloud & Post Queue Configuration</span>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div class="p-2">
+            <p class="text-muted mb-3" style="font-size: 12.5px; line-height: 1.5;">
+                Connect Postviora to your <strong>Google Sheet</strong> (for the post queue) and <strong>Google Drive folder</strong> (for images). All keys are dynamically stored and can be updated anytime.
+            </p>
+
+            <div class="mb-3">
+                <MudTextField @bind-Value="_settingsModel.GoogleSpreadsheetId"
+                              Label="Google Spreadsheet ID or URL"
+                              Placeholder="https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              HelperText="Paste the full Google Sheet URL or just the Spreadsheet ID." />
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-md-6">
+                    <MudTextField @bind-Value="_settingsModel.GoogleSheetName"
+                                  Label="Sheet Tab Name"
+                                  Placeholder="Sheet1"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  HelperText="Tab name in the spreadsheet (defaults to Sheet1)." />
+                </div>
+                <div class="col-md-6">
+                    <MudSelect @bind-Value="_settingsModel.IntervalMinutes"
+                               Label="Auto-Post Interval"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               HelperText="How often Postviora checks for the next post.">
+                        <MudSelectItem Value="5">Every 5 Minutes (Testing)</MudSelectItem>
+                        <MudSelectItem Value="15">Every 15 Minutes</MudSelectItem>
+                        <MudSelectItem Value="30">Every 30 Minutes (Recommended)</MudSelectItem>
+                        <MudSelectItem Value="60">Every 1 Hour</MudSelectItem>
+                        <MudSelectItem Value="120">Every 2 Hours</MudSelectItem>
+                        <MudSelectItem Value="240">Every 4 Hours</MudSelectItem>
+                        <MudSelectItem Value="1440">Once a Day (24 Hours)</MudSelectItem>
+                    </MudSelect>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <MudTextField @bind-Value="_settingsModel.GoogleDriveFolderId"
+                              Label="Google Drive Images Folder ID or URL"
+                              Placeholder="https://drive.google.com/drive/folders/1a2b3c4d5e6f7g8h9i..."
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              HelperText="Paste the Google Drive folder URL or Folder ID where your images are stored." />
+            </div>
+
+            <div class="mb-3">
+                <MudTextField @bind-Value="_settingsModel.GoogleServiceAccountJson"
+                              Label="Google Service Account Credentials (JSON)"
+                              Placeholder='{"type": "service_account", "project_id": "...", "private_key": "...", "client_email": "..."}'
+                              Variant="Variant.Outlined"
+                              Lines="5"
+                              Margin="Margin.Dense"
+                              HelperText="Paste the content of your Google Cloud Service Account JSON key. Remember to share your Sheet and Drive folder with this client_email!" />
+            </div>
+
+            <!-- Test Connection Button & Result Box -->
+            <div class="mb-3">
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Info"
+                           StartIcon="@Icons.Material.Filled.Bolt"
+                           OnClick="TestGoogleConnectionAsync"
+                           Disabled="_isTestingConnection"
+                           Size="Size.Small">
+                    @if (_isTestingConnection)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" />
+                        <span>Verifying Google Cloud Connection...</span>
+                    }
+                    else
+                    {
+                        <span>Test Google Sheet & Drive Access</span>
+                    }
+                </MudButton>
+
+                @if (_testResult != null)
+                {
+                    <div class="mt-2 p-2.5 rounded" style="background: @(_testResult.Success ? "rgba(16, 185, 129, 0.08)" : "rgba(239, 68, 68, 0.08)"); border: 1px solid @(_testResult.Success ? "#10b981" : "#ef4444");">
+                        <div class="d-flex align-items-center gap-2">
+                            <MudIcon Icon="@(_testResult.Success ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Error)"
+                                     Size="Size.Small"
+                                     Color="@(_testResult.Success ? Color.Success : Color.Error)" />
+                            <span style="font-size: 12.5px; font-weight: 600; color: @(_testResult.Success ? "#065f46" : "#991b1b");">
+                                @_testResult.Message
+                            </span>
+                        </div>
+                        @if (_testResult.Success)
+                        {
+                            <div class="mt-1" style="font-size: 11.5px; color: #334155;">
+                                <div><strong>Service Account:</strong> @_testResult.ServiceAccountEmail</div>
+                                <div><strong>Sheet:</strong> @_testResult.SheetTitle (@_testResult.RowsCount row(s) detected)</div>
+                                <div><strong>Drive Folder:</strong> @_testResult.DriveFolderName (@_testResult.DriveImagesCount image(s) found)</div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <!-- Auto-Dispatch Toggle -->
+            <div class="d-flex align-items-center justify-content-between p-3 rounded" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                <div>
+                    <div class="fw-bold" style="font-size: 13px;">Enable Background Auto-Post</div>
+                    <div class="text-muted" style="font-size: 11.5px;">Posts automatically when due without manual clicks</div>
+                </div>
+                <MudSwitch @bind-Value="_settingsModel.IsEnabled" Color="Color.Success" />
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _settingsDialogOpen = false)" Variant="Variant.Text" Color="Color.Default">
+            Cancel
+        </MudButton>
+        <MudButton OnClick="SaveSettingsAsync" Variant="Variant.Filled" Color="Color.Primary" Disabled="_isSavingSettings">
+            @if (_isSavingSettings)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" />
+                <span>Saving...</span>
+            }
+            else
+            {
+                <span>Save Google Configuration</span>
+            }
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .postviora-scheduler-container {
+        padding: 24px;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .postviora-breadcrumb-tag {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+    }
+
+    .postviora-status-pill-subtle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 10px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #e2e8f0;
+    }
+
+    .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+
+    .dot-green { background: #10b981; }
+    .dot-amber { background: #f59e0b; }
+    .dot-gray { background: #94a3b8; }
+
+    .pulse-green {
+        background: #10b981;
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+        animation: pulse-ring 2s infinite;
+    }
+
+    @@keyframes pulse-ring {
+        0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+        70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .postviora-page-title {
+        font-size: 24px;
+        font-weight: 800;
+        color: #0f172a;
+        margin: 0;
+        letter-spacing: -0.02em;
+    }
+
+    .postviora-page-subtitle {
+        font-size: 13px;
+        color: #64748b;
+        margin: 4px 0 0 0;
+    }
+
+    .postviora-btn-secondary {
+        background: #ffffff !important;
+        color: #334155 !important;
+        border-color: #cbd5e1 !important;
+        font-weight: 600 !important;
+        font-size: 13px !important;
+        border-radius: 6px !important;
+        text-transform: none !important;
+        height: 36px !important;
+    }
+
+    .postviora-btn-accent {
+        background: #10b981 !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        font-size: 13px !important;
+        border-radius: 6px !important;
+        text-transform: none !important;
+        height: 36px !important;
+        box-shadow: 0 2px 4px rgba(16, 185, 129, 0.25) !important;
+    }
+
+    .postviora-btn-accent:hover {
+        background: #059669 !important;
+    }
+
+    /* 4-Column Stats Grid */
+    .postviora-stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    @@media (max-width: 1100px) {
+        .postviora-stats-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 600px) {
+        .postviora-stats-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .postviora-stat-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 16px 18px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    }
+
+    .postviora-stat-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .postviora-stat-icon-wrap {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .postviora-stat-value {
+        font-size: 26px;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.1;
+    }
+
+    .postviora-stat-sub {
+        font-size: 11.5px;
+        color: #94a3b8;
+        margin-top: 4px;
+    }
+
+    /* Engine Control Banner */
+    .postviora-engine-banner {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 16px 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    }
+
+    .postviora-engine-avatar {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        background: rgba(16, 185, 129, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .postviora-engine-title {
+        font-size: 14.5px;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .postviora-engine-sub {
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .postviora-badge-chip {
+        font-size: 10px !important;
+        font-weight: 700 !important;
+        height: 20px !important;
+    }
+
+    .postviora-badge-pill {
+        font-size: 10px;
+        font-weight: 700;
+        color: #059669;
+        background: rgba(16, 185, 129, 0.1);
+        padding: 2px 8px;
+        border-radius: 9999px;
+    }
+
+    .postviora-execution-banner {
+        padding: 8px 12px;
+        background: #f8fafc;
+        border-radius: 6px;
+        border: 1px solid #e2e8f0;
+    }
+
+    /* Filter Bar */
+    .postviora-toolbar-container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+    }
+
+    .postviora-filter-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 14px;
+        border-radius: 20px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #475569;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .postviora-filter-pill:hover {
+        background: #f8fafc;
+        border-color: #cbd5e1;
+    }
+
+    .postviora-filter-pill.active {
+        background: #0f172a;
+        color: #ffffff;
+        border-color: #0f172a;
+    }
+
+    .postviora-filter-count {
+        margin-left: 6px;
+        padding: 1px 6px;
+        border-radius: 10px;
+        font-size: 11px;
+        background: rgba(0, 0, 0, 0.06);
+    }
+
+    .postviora-filter-pill.active .postviora-filter-count {
+        background: rgba(255, 255, 255, 0.2);
+    }
+
+    .postviora-search-wrap {
+        width: 320px;
+    }
+
+    /* Table & Rows */
+    .postviora-table-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    }
+
+    .postviora-row-num {
+        font-size: 12px;
+        font-weight: 700;
+        color: #94a3b8;
+    }
+
+    .postviora-img-thumb-wrap {
+        width: 38px;
+        height: 38px;
+        border-radius: 6px;
+        background: #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        border: 1px solid #e2e8f0;
+    }
+
+    .postviora-file-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: #0f172a;
+        max-width: 200px;
+    }
+
+    .postviora-file-sub {
+        font-size: 11px;
+    }
+
+    .postviora-caption-cell {
+        max-width: 380px;
+    }
+
+    .postviora-caption-text {
+        font-size: 12.5px;
+        color: #334155;
+    }
+
+    .postviora-tag-pill {
+        font-size: 10.5px;
+        color: #2563eb;
+        background: rgba(37, 99, 235, 0.08);
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-weight: 500;
+    }
+
+    .postviora-platform-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 7px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .postviora-platform-chip.fb {
+        background: rgba(24, 119, 242, 0.1);
+        color: #1877f2;
+    }
+
+    .postviora-platform-chip.ig {
+        background: rgba(225, 48, 108, 0.1);
+        color: #e1306c;
+    }
+
+    /* Status Badges */
+    .postviora-status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 11.5px;
+        font-weight: 600;
+    }
+
+    .postviora-status-badge.ready {
+        background: rgba(16, 185, 129, 0.1);
+        color: #059669;
+    }
+
+    .postviora-status-badge.duplicate {
+        background: rgba(245, 158, 11, 0.12);
+        color: #b45309;
+        border: 1px solid rgba(245, 158, 11, 0.25);
+    }
+
+    .postviora-status-badge.published {
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .postviora-status-badge.missing {
+        background: rgba(239, 68, 68, 0.1);
+        color: #dc2626;
+    }
+
+    .dot-ready {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #10b981;
+    }
+
+    .postviora-btn-table {
+        text-transform: none !important;
+        font-weight: 600 !important;
+        font-size: 12px !important;
+        border-radius: 5px !important;
+        padding: 4px 10px !important;
+    }
+
+    .postviora-btn-table.primary {
+        background: #2563eb !important;
+        color: #ffffff !important;
+    }
+
+    .postviora-btn-table.warn {
+        border-color: #f59e0b !important;
+        color: #b45309 !important;
+    }
+
+    .postviora-loading-box, .postviora-empty-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 60px 20px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+    }
+
+    .postviora-empty-icon-wrap {
+        width: 56px;
+        height: 56px;
+        border-radius: 12px;
+        background: #f8fafc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 12px;
+    }
+
+    .postviora-empty-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .postviora-empty-sub {
+        font-size: 13px;
+        color: #64748b;
+        max-width: 480px;
+        text-align: center;
+        margin-top: 4px;
+    }
+</style>
+
+@code {
+    private SchedulerStatusResponse? _status;
+    private List<SchedulerQueueItemResponse> _queueItems = [];
+    private bool _isLoading = true;
+    private bool _isExecuting;
+    private bool _isTogglingSettings;
+    private int? _manualRowIndex;
+    private string _selectedFilter = "all";
+    private string _searchQuery = string.Empty;
+
+    // Settings Modal
+    private bool _settingsDialogOpen;
+    private bool _isSavingSettings;
+    private bool _isTestingConnection;
+    private TestGoogleConnectionResponse? _testResult;
+    private UpdateSchedulerSettingsRequest _settingsModel = new();
+
+
+    private List<SchedulerQueueItemResponse> FilteredItems
+    {
+        get
+        {
+            var list = _queueItems.AsEnumerable();
+
+            if (_selectedFilter == "pending")
+            {
+                list = list.Where(i => i.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase) && !i.IsDuplicate && i.FileExists);
+            }
+            else if (_selectedFilter == "duplicate")
+            {
+                list = list.Where(i => i.IsDuplicate);
+            }
+            else if (_selectedFilter == "published")
+            {
+                list = list.Where(i => i.Status.Equals("Published", StringComparison.OrdinalIgnoreCase));
+            }
+            else if (_selectedFilter == "missing")
+            {
+                list = list.Where(i => !i.FileExists && !i.Status.Equals("Published", StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_searchQuery))
+            {
+                var q = _searchQuery.Trim().ToLowerInvariant();
+                list = list.Where(i =>
+                    i.ImageName.ToLowerInvariant().Contains(q) ||
+                    (i.Caption != null && i.Caption.ToLowerInvariant().Contains(q)) ||
+                    (i.Tags != null && i.Tags.ToLowerInvariant().Contains(q)));
+            }
+
+            return list.ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadQueueDataAsync();
+    }
+
+    private async Task LoadQueueDataAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var statusTask = SchedulerService.GetSchedulerStatusAsync();
+            var queueTask = SchedulerService.GetAllSchedulerQueueItemsAsync(new GetAllSchedulerQueueRequest());
+
+            await Task.WhenAll(statusTask, queueTask);
+
+            var statusRes = await statusTask;
+            if (statusRes.Success && statusRes.Data != null)
+            {
+                _status = statusRes.Data;
+                _settingsModel = new UpdateSchedulerSettingsRequest
+                {
+                    IsEnabled = _status.IsEnabled,
+                    IntervalMinutes = _status.IntervalMinutes,
+                    GoogleSpreadsheetId = _status.GoogleSpreadsheetId,
+                    GoogleSheetName = _status.GoogleSheetName,
+                    GoogleDriveFolderId = _status.GoogleDriveFolderId
+                };
+            }
+
+            var queueRes = await queueTask;
+            if (queueRes.Success && queueRes.Data != null)
+            {
+                _queueItems = queueRes.Data;
+            }
+            else if (!queueRes.Success && _status?.IsGoogleConfigured == true)
+            {
+                Snackbar.Add(queueRes.Message, Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading scheduler queue: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void SetFilter(string filter)
+    {
+        _selectedFilter = filter;
+    }
+
+    private async Task OnToggleAutoSchedulerAsync(bool isEnabled)
+    {
+        if (_status == null) return;
+        _isTogglingSettings = true;
+
+        try
+        {
+            var req = new UpdateSchedulerSettingsRequest
+            {
+                IsEnabled = isEnabled,
+                IntervalMinutes = _status.IntervalMinutes,
+                GoogleSpreadsheetId = _status.GoogleSpreadsheetId,
+                GoogleSheetName = _status.GoogleSheetName,
+                GoogleDriveFolderId = _status.GoogleDriveFolderId
+            };
+
+            var res = await SchedulerService.UpdateSchedulerSettingsAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                _status = res.Data;
+                Snackbar.Add(isEnabled ? "Automated Background Scheduler activated!" : "Automated Background Scheduler paused.", Severity.Info);
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to toggle scheduler: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isTogglingSettings = false;
+        }
+    }
+
+    private async Task TriggerManualRunAsync(int? rowIndex)
+    {
+        _isExecuting = true;
+        _manualRowIndex = rowIndex;
+
+        try
+        {
+            var req = new TriggerSchedulerRunRequest { RowIndex = rowIndex };
+            var res = await SchedulerService.TriggerSchedulerRunAsync(req);
+
+            if (res.Success && res.Data != null)
+            {
+                if (res.Data.Success)
+                {
+                    Snackbar.Add($"✓ Manual Post Dispatched: '{res.Data.ImageName}' successfully published to Meta!", Severity.Success);
+                    await LoadQueueDataAsync();
+                }
+                else if (res.Data.WasDuplicateSkipped)
+                {
+                    Snackbar.Add($"⚠ Duplicate Protected: '{res.Data.ImageName}' was skipped because it already exists in your post history.", Severity.Warning);
+                    await LoadQueueDataAsync();
+                }
+                else
+                {
+                    Snackbar.Add(res.Data.Message, Severity.Warning);
+                }
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error triggering manual post: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isExecuting = false;
+            _manualRowIndex = null;
+        }
+    }
+
+    private void OpenSettingsDialog()
+    {
+        _testResult = null;
+        if (_status != null)
+        {
+            _settingsModel = new UpdateSchedulerSettingsRequest
+            {
+                IsEnabled = _status.IsEnabled,
+                IntervalMinutes = _status.IntervalMinutes,
+                GoogleSpreadsheetId = _status.GoogleSpreadsheetId,
+                GoogleSheetName = _status.GoogleSheetName,
+                GoogleDriveFolderId = _status.GoogleDriveFolderId
+            };
+        }
+        _settingsDialogOpen = true;
+    }
+
+    private async Task TestGoogleConnectionAsync()
+    {
+        _isTestingConnection = true;
+        _testResult = null;
+
+        try
+        {
+            var req = new TestGoogleConnectionRequest
+            {
+                GoogleSpreadsheetId = _settingsModel.GoogleSpreadsheetId,
+                GoogleSheetName = _settingsModel.GoogleSheetName,
+                GoogleDriveFolderId = _settingsModel.GoogleDriveFolderId,
+                GoogleServiceAccountJson = _settingsModel.GoogleServiceAccountJson
+            };
+
+            var res = await SchedulerService.TestGoogleConnectionAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                _testResult = res.Data;
+                Snackbar.Add("Google Cloud connection verified successfully!", Severity.Success);
+            }
+            else
+            {
+                _testResult = new TestGoogleConnectionResponse
+                {
+                    Success = false,
+                    Message = res.Message
+                };
+                Snackbar.Add(res.Message, Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            _testResult = new TestGoogleConnectionResponse
+            {
+                Success = false,
+                Message = $"Connection test error: {ex.Message}"
+            };
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _isTestingConnection = false;
+        }
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        _isSavingSettings = true;
+        try
+        {
+            var res = await SchedulerService.UpdateSchedulerSettingsAsync(_settingsModel);
+            if (res.Success && res.Data != null)
+            {
+                _status = res.Data;
+                Snackbar.Add("Google Cloud configuration saved successfully!", Severity.Success);
+                _settingsDialogOpen = false;
+                await LoadQueueDataAsync();
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error saving settings: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSavingSettings = false;
+        }
+    }
+
+    private static string FormatRelativeTime(DateTimeOffset dt)
+    {
+        var diff = DateTimeOffset.UtcNow - dt;
+        if (diff.TotalMinutes < 1) return "just now";
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+        return dt.ToLocalTime().ToString("MMM dd, yyyy");
+    }
+
+    private static string FormatNextRun(DateTimeOffset dt)
+    {
+        var diff = dt - DateTimeOffset.UtcNow;
+        if (diff.TotalSeconds <= 0) return "imminent";
+        if (diff.TotalMinutes < 60) return $"in {(int)diff.TotalMinutes}m";
+        return dt.ToLocalTime().ToString("HH:mm");
+    }
+}

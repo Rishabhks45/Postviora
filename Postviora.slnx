@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Postviora.Api/Postviora.Api.csproj" />
+  <Project Path="Postviora.Client/Postviora.Client.csproj" />
+  <Project Path="Postviora.Client.Tests/Postviora.Client.Tests.csproj" />
+</Solution>

@@ -1,0 +1,592 @@
+@page "/post-history"
+@using Postviora.Client.Services.Posts
+@using Postviora.Client.Services.MediaLibrary
+@inject IPostsService PostsService
+@inject IMediaLibraryService MediaService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Post History — Postviora</PageTitle>
+
+<div class="postviora-page-container">
+    <!-- Header Section -->
+    <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2">
+                <h1 style="font-size: 24px; font-weight: 700; color: #0f172a; margin: 0;">Post History & Logs</h1>
+                <span class="postviora-badge-pill">Meta Graph v21.0</span>
+            </div>
+            <p style="font-size: 13.5px; color: #64748b; margin: 4px 0 0 0;">
+                Audit and monitor all published, scheduled, and draft social posts across your accounts.
+            </p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Outlined.Refresh"
+                       OnClick="LoadPostsAsync"
+                       Disabled="@_isLoading"
+                       Style="text-transform: none; font-size: 13px; font-weight: 600; background: #ffffff;">
+                Refresh
+            </MudButton>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.Add"
+                       OnClick="@(() => Navigation.NavigateTo("posts/create"))"
+                       Style="text-transform: none; font-size: 13px; font-weight: 600;">
+                Create Post
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- Filters Bar -->
+    <div class="postviora-history-card mb-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span style="font-size: 12px; font-weight: 600; color: #64748b; margin-right: 4px;">Status:</span>
+                <span class="postviora-filter-chip @(_selectedStatus == null ? "active" : "")"
+                      @onclick="@(() => OnStatusFilterChanged(null))">
+                    All
+                </span>
+                <span class="postviora-filter-chip @(_selectedStatus == "published" ? "active" : "")"
+                      @onclick="@(() => OnStatusFilterChanged("published"))">
+                    Published
+                </span>
+                <span class="postviora-filter-chip @(_selectedStatus == "scheduled" ? "active" : "")"
+                      @onclick="@(() => OnStatusFilterChanged("scheduled"))">
+                    Scheduled
+                </span>
+                <span class="postviora-filter-chip @(_selectedStatus == "draft" ? "active" : "")"
+                      @onclick="@(() => OnStatusFilterChanged("draft"))">
+                    Draft
+                </span>
+                <span class="postviora-filter-chip @(_selectedStatus == "failed" ? "active" : "")"
+                      @onclick="@(() => OnStatusFilterChanged("failed"))">
+                    Failed
+                </span>
+            </div>
+
+            <div style="min-width: 260px;">
+                <MudTextField T="string"
+                              @bind-Value="_searchTerm"
+                              Placeholder="Search captions..."
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Clearable="true"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Outlined.Search"
+                              OnKeyDown="@(async (e) => { if (e.Key == "Enter") await LoadPostsAsync(); })"
+                              Style="font-size: 13px; background: #ffffff;" />
+            </div>
+        </div>
+    </div>
+
+    <!-- Posts Table -->
+    <div class="postviora-history-card">
+        @if (_isLoading)
+        {
+            <div class="d-flex flex-column align-items-center justify-content-center py-5">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                <span style="font-size: 13px; color: #64748b; margin-top: 10px;">Loading posts...</span>
+            </div>
+        }
+        else if (_posts.Count == 0)
+        {
+            <div class="text-center py-5">
+                <div style="font-size: 40px; margin-bottom: 8px;">📱</div>
+                <div style="font-size: 16px; font-weight: 700; color: #0f172a;">No posts found</div>
+                <p style="font-size: 13px; color: #64748b; max-width: 400px; margin: 4px auto 16px auto;">
+                    @(!string.IsNullOrWhiteSpace(_searchTerm) || _selectedStatus != null
+                        ? "Try clearing your filters or search keywords."
+                        : "You haven't created or published any social posts yet.")
+                </p>
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Outlined.Add"
+                           OnClick="@(() => Navigation.NavigateTo("posts/create"))"
+                           Style="text-transform: none; font-size: 13px;">
+                    Create Your First Post
+                </MudButton>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="postviora-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 70px;">Asset</th>
+                            <th>Caption</th>
+                            <th>Channels</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                            <th style="text-align: right; width: 100px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var post in _posts)
+                        {
+                            var firstMedia = post.MediaItems.FirstOrDefault();
+                            <tr>
+                                <!-- Asset Thumbnail -->
+                                <td>
+                                    @if (firstMedia != null)
+                                    {
+                                        <div class="postviora-table-thumb">
+                                            <img src="@MediaService.GetPreviewUrl(firstMedia.MediaItemId)" alt="@firstMedia.Filename" loading="lazy" />
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="postviora-table-thumb postviora-table-thumb-placeholder">
+                                            <MudIcon Icon="@Icons.Material.Outlined.TextFields" Size="Size.Small" Style="color: #94a3b8;" />
+                                        </div>
+                                    }
+                                </td>
+
+                                <!-- Caption Snippet -->
+                                <td>
+                                    <div style="font-size: 13.5px; font-weight: 600; color: #0f172a; max-width: 400px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                        @(string.IsNullOrWhiteSpace(post.Caption) ? "Untitled Post" : post.Caption)
+                                    </div>
+                                    <div style="font-size: 11.5px; color: #64748b; margin-top: 2px;">
+                                        ID: @post.Id.ToString()[..8]...
+                                    </div>
+                                </td>
+
+                                <!-- Channels / Targets -->
+                                <td>
+                                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                                        @foreach (var target in post.Targets)
+                                        {
+                                            var isInsta = target.Platform.Equals("instagram", StringComparison.OrdinalIgnoreCase);
+                                            var isFb = target.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase);
+                                            var isFailed = target.Status.Equals("failed", StringComparison.OrdinalIgnoreCase);
+                                            var isSuccess = target.Status.Equals("published", StringComparison.OrdinalIgnoreCase);
+
+                                            <MudTooltip Text="@(isFailed ? target.ErrorMessage ?? "Publishing failed" : isSuccess ? "Successfully published" : "Pending")">
+                                                <span class="postviora-target-badge @(isInsta ? "insta" : isFb ? "facebook" : "")" style="@(isFailed ? "border-color: #fecaca; background: #fef2f2; color: #b91c1c;" : "")">
+                                                    @if (isInsta)
+                                                    {
+                                                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+                                                            <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                                                            <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                                                            <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                                                        </svg>
+                                                        <span>@@@(target.Username ?? target.AccountName)</span>
+                                                    }
+                                                    else if (isFb)
+                                                    {
+                                                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor">
+                                                            <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
+                                                        </svg>
+                                                        <span>@(string.IsNullOrWhiteSpace(target.Username) ? target.AccountName : $"@{target.Username}")</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>@(target.Username ?? target.AccountName)</span>
+                                                    }
+
+                                                    @if (isFailed)
+                                                    {
+                                                        <span style="color: #ef4444; font-weight: 700; margin-left: 3px;" title="@target.ErrorMessage">✕</span>
+                                                    }
+                                                    else if (isSuccess)
+                                                    {
+                                                        <span style="color: #10b981; font-weight: 700; margin-left: 3px;">✓</span>
+                                                    }
+                                                </span>
+                                            </MudTooltip>
+                                        }
+                                    </div>
+                                </td>
+
+                                <!-- Status Badge -->
+                                <td>
+                                    @switch (post.Status.ToLowerInvariant())
+                                    {
+                                        case "published":
+                                            <span class="postviora-status-pill success">
+                                                <span class="dot"></span> Published
+                                            </span>
+                                            break;
+                                        case "partially_published":
+                                            var partialErr = post.Targets.FirstOrDefault(t => t.Status == "failed")?.ErrorMessage;
+                                            <MudTooltip Text="@(partialErr ?? "Some channels failed to publish.")">
+                                                <span class="postviora-status-pill warning" style="background: #fffbeb; color: #b45309; border: 1px solid #fde68a;">
+                                                    <span class="dot" style="background: #f59e0b;"></span> Partial
+                                                </span>
+                                            </MudTooltip>
+                                            break;
+                                        case "scheduled":
+                                            <span class="postviora-status-pill warning">
+                                                <span class="dot"></span> Scheduled
+                                            </span>
+                                            break;
+                                        case "failed":
+                                            var err = post.Targets.FirstOrDefault(t => t.Status == "failed")?.ErrorMessage;
+                                            <MudTooltip Text="@(err ?? "Publication error")">
+                                                <span class="postviora-status-pill error">
+                                                    <span class="dot"></span> Failed
+                                                </span>
+                                            </MudTooltip>
+                                            break;
+                                        default:
+                                            <span class="postviora-status-pill default">
+                                                <span class="dot"></span> Draft
+                                            </span>
+                                            break;
+                                    }
+                                </td>
+
+                                <!-- Date -->
+                                <td>
+                                    <div style="font-size: 12.5px; font-weight: 500; color: #0f172a;">
+                                        @((post.PublishedAt ?? post.ScheduledAt ?? post.CreatedAt).ToLocalTime().ToString("MMM dd, yyyy"))
+                                    </div>
+                                    <div style="font-size: 11px; color: #64748b;">
+                                        @((post.PublishedAt ?? post.ScheduledAt ?? post.CreatedAt).ToLocalTime().ToString("hh:mm tt"))
+                                    </div>
+                                </td>
+
+                                <!-- Actions -->
+                                <td style="text-align: right;">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Visibility"
+                                                   Size="Size.Small"
+                                                   Color="Color.Default"
+                                                   OnClick="@(() => ViewPostDetails(post))" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            <div class="d-flex align-items-center justify-content-between p-3" style="border-top: 1px solid #f1f5f9;">
+                <span style="font-size: 12.5px; color: #64748b;">
+                    Showing @(_posts.Count) of @(_totalCount) posts
+                </span>
+
+                <div class="d-flex align-items-center gap-1">
+                    <MudIconButton Icon="@Icons.Material.Outlined.ChevronLeft"
+                                   Size="Size.Small"
+                                   Disabled="@(_currentPage <= 1)"
+                                   OnClick="@(() => ChangePageAsync(_currentPage - 1))" />
+                    <span style="font-size: 12.5px; font-weight: 600; padding: 0 8px;">@_currentPage</span>
+                    <MudIconButton Icon="@Icons.Material.Outlined.ChevronRight"
+                                   Size="Size.Small"
+                                   Disabled="@(_currentPage * _pageSize >= _totalCount)"
+                                   OnClick="@(() => ChangePageAsync(_currentPage + 1))" />
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- POST DETAILS MODAL -->
+<MudDialog @bind-Visible="_detailsModalOpen" Options="@(new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true })">
+    <TitleContent>
+        <div class="d-flex align-items-center justify-content-between">
+            <span style="font-size: 16px; font-weight: 700; color: #0f172a;">Post Details</span>
+            <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="@(() => _detailsModalOpen = false)" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_selectedPost != null)
+        {
+            <div class="d-flex flex-column gap-3">
+                <!-- Caption -->
+                <div>
+                    <div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Caption</div>
+                    <div style="font-size: 14px; color: #0f172a; background: #f8fafc; padding: 12px; border-radius: 6px; margin-top: 4px; white-space: pre-wrap;">
+                        @_selectedPost.Caption
+                    </div>
+                </div>
+
+                <!-- Media -->
+                @if (_selectedPost.MediaItems.Count > 0)
+                {
+                    <div>
+                        <div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 6px;">Attached Assets</div>
+                        <div class="d-flex gap-2 flex-wrap">
+                            @foreach (var m in _selectedPost.MediaItems)
+                            {
+                                <div style="width: 100px; height: 100px; border-radius: 6px; overflow: hidden; border: 1px solid #e2e8f0;">
+                                    <img src="@MediaService.GetPreviewUrl(m.MediaItemId)" alt="@m.Filename" style="width: 100%; height: 100%; object-fit: cover;" />
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <!-- Targets -->
+                <div>
+                    <div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 6px;">Publication Targets</div>
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var t in _selectedPost.Targets)
+                        {
+                            <div class="p-3" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (t.Platform.Equals("instagram", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <MudIcon Icon="@Icons.Custom.Brands.Instagram" Size="Size.Small" Style="color: #e1306c;" />
+                                            <span style="font-weight: 600; font-size: 13.5px; color: #0f172a;">@@@(t.Username ?? t.AccountName) (Instagram)</span>
+                                        }
+                                        else if (t.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <MudIcon Icon="@Icons.Custom.Brands.Facebook" Size="Size.Small" Style="color: #1877f2;" />
+                                            <span style="font-weight: 600; font-size: 13.5px; color: #0f172a;">@(t.AccountName ?? t.Username) (Facebook)</span>
+                                        }
+                                        else
+                                        {
+                                            <span style="font-weight: 600; font-size: 13.5px; color: #0f172a;">@(t.Username ?? t.AccountName) (@t.Platform)</span>
+                                        }
+                                    </div>
+                                    <span style="font-size: 12px; font-weight: 600; text-transform: uppercase;"
+                                          class="@(t.Status == "published" ? "text-success" : t.Status == "failed" ? "text-danger" : "text-muted")">
+                                        @t.Status
+                                    </span>
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(t.ExternalPostId))
+                                {
+                                    <div style="font-size: 12px; color: #2563eb; margin-top: 4px;">
+                                        Meta Live Media ID: <strong>@t.ExternalPostId</strong>
+                                    </div>
+                                }
+
+                                @if (!string.IsNullOrWhiteSpace(t.ErrorMessage))
+                                {
+                                    <div style="font-size: 12px; color: #dc2626; margin-top: 4px; background: #fee2e2; padding: 6px 10px; border-radius: 4px;">
+                                        Error: @t.ErrorMessage
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="@(() => _detailsModalOpen = false)">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .postviora-page-container {
+        padding: 24px;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .postviora-badge-pill {
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(37, 99, 235, 0.08);
+        color: #2563eb;
+        padding: 2px 8px;
+        border-radius: 4px;
+    }
+
+    .postviora-history-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 16px 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    }
+
+    .postviora-filter-chip {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #64748b;
+        background: #f1f5f9;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .postviora-filter-chip:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
+    .postviora-filter-chip.active {
+        background: #2563eb;
+        color: #ffffff;
+    }
+
+    .postviora-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .postviora-table th {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        padding: 12px 14px;
+        border-bottom: 1px solid #e2e8f0;
+        text-align: left;
+    }
+    .postviora-table td {
+        padding: 12px 14px;
+        border-bottom: 1px solid #f1f5f9;
+        vertical-align: middle;
+    }
+    .postviora-table tr:hover td {
+        background: #f8fafc;
+    }
+
+    .postviora-table-thumb {
+        width: 44px;
+        height: 44px;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+    }
+    .postviora-table-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .postviora-table-thumb-placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .postviora-target-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 11.5px;
+        font-weight: 600;
+        background: #f1f5f9;
+        color: #334155;
+    }
+    .postviora-target-badge.insta {
+        background: rgba(225, 48, 108, 0.08);
+        color: #e1306c;
+    }
+    .postviora-target-badge.facebook {
+        background: rgba(24, 119, 242, 0.08);
+        color: #1877f2;
+    }
+
+    .postviora-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-size: 11.5px;
+        font-weight: 600;
+    }
+    .postviora-status-pill .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+    }
+    .postviora-status-pill.success {
+        background: rgba(22, 163, 74, 0.1);
+        color: #16a34a;
+    }
+    .postviora-status-pill.success .dot { background: #16a34a; }
+    .postviora-status-pill.warning {
+        background: rgba(217, 119, 6, 0.1);
+        color: #d97706;
+    }
+    .postviora-status-pill.warning .dot { background: #d97706; }
+    .postviora-status-pill.error {
+        background: rgba(220, 38, 38, 0.1);
+        color: #dc2626;
+    }
+    .postviora-status-pill.error .dot { background: #dc2626; }
+    .postviora-status-pill.default {
+        background: #f1f5f9;
+        color: #64748b;
+    }
+    .postviora-status-pill.default .dot { background: #64748b; }
+</style>
+
+@code {
+    private bool _isLoading = true;
+    private List<PostResponse> _posts = [];
+    private int _totalCount;
+    private int _currentPage = 1;
+    private int _pageSize = 15;
+    private string? _selectedStatus;
+    private string? _searchTerm;
+
+    private bool _detailsModalOpen;
+    private PostResponse? _selectedPost;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPostsAsync();
+    }
+
+    private async Task LoadPostsAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var req = new GetAllPostsRequest
+            {
+                Page = _currentPage,
+                PageSize = _pageSize,
+                Status = _selectedStatus,
+                Search = _searchTerm,
+                SortBy = "date_desc"
+            };
+
+            var res = await PostsService.GetAllPostsAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                _posts = res.Data.Items.ToList();
+                _totalCount = res.Data.TotalCount;
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Could not load posts: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task OnStatusFilterChanged(string? status)
+    {
+        _selectedStatus = status;
+        _currentPage = 1;
+        await LoadPostsAsync();
+    }
+
+    private async Task ChangePageAsync(int newPage)
+    {
+        _currentPage = newPage;
+        await LoadPostsAsync();
+    }
+
+    private void ViewPostDetails(PostResponse post)
+    {
+        _selectedPost = post;
+        _detailsModalOpen = true;
+    }
+}

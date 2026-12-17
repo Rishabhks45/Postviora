@@ -1,0 +1,1281 @@
+@page "/media-library"
+@attribute [Authorize]
+@using Postviora.Client.Services.Scheduler
+@inject IMediaLibraryService MediaService
+@inject ISchedulerService SchedulerService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Media Library &amp; Sheet Queue · Postviora</PageTitle>
+
+<div class="d-flex flex-column gap-4" style="padding-bottom: 32px;">
+    <!-- 1. Header with Breadcrumb & Action Buttons -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                <span class="postviora-breadcrumb-tag">Cloud Assets &amp; Post Queue</span>
+                <span class="postviora-status-pill-subtle">
+                    <span class="dot dot-green"></span>
+                    <span>Google Cloud Active</span>
+                </span>
+            </div>
+            <h1 style="font-size: 24px; font-weight: 800; color: #0f172a; margin: 0 0 4px 0; letter-spacing: -0.3px;">
+                Media Library &amp; Content Queue
+            </h1>
+            <p style="font-size: 13.5px; color: #64748b; margin: 0;">
+                Browse Google Drive UHD images and inspect your connected Google Sheet content schedule in real-time.
+            </p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.Tune"
+                       OnClick="@(() => Navigation.NavigateTo("settings"))"
+                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px; height: 38px; border-color: #cbd5e1; color: #475569; background: #ffffff;">
+                Drive &amp; Sheet Settings
+            </MudButton>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Sync"
+                       OnClick="HandleScanFolderAsync"
+                       Disabled="@_isScanning"
+                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px; height: 38px;">
+                @if (_isScanning)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" Style="width: 15px; height: 15px;" />
+                    <span>Syncing Google Drive...</span>
+                }
+                else
+                {
+                    <span>Sync from Google Drive</span>
+                }
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- 2. Dual Tabs: Google Drive Media vs Google Sheet Queue -->
+    <MudTabs Elevation="0"
+             Rounded="false"
+             Border="true"
+             Color="Color.Default"
+             Class="postviora-media-tabs"
+             Style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;">
+
+        <!-- ========================================== -->
+        <!-- TAB 1: GOOGLE DRIVE MEDIA ASSETS          -->
+        <!-- ========================================== -->
+        <MudTabPanel Text="Google Drive Media"
+                     Icon="@Icons.Material.Filled.PhotoLibrary"
+                     BadgeData="@(_stats.TotalItems > 0 ? _stats.TotalItems.ToString() : null)"
+                     BadgeColor="Color.Primary">
+
+            <div class="d-flex flex-column gap-4 pt-3">
+                <!-- 4-Column Stats Ribbon -->
+                <div class="postviora-stats-grid">
+                    <!-- Card 1: Total Assets -->
+                    <div class="postviora-stat-card">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="postviora-stat-label">Total Assets</span>
+                            <div class="postviora-stat-icon-wrap" style="background: rgba(37, 99, 235, 0.1); color: #2563eb;">
+                                <MudIcon Icon="@Icons.Material.Outlined.PhotoLibrary" Size="Size.Small" />
+                            </div>
+                        </div>
+                        <div class="postviora-stat-value">@(_stats.TotalItems)</div>
+                        <div class="postviora-stat-sub">Indexed in Postviora catalog</div>
+                    </div>
+
+                    <!-- Card 2: Images -->
+                    <div class="postviora-stat-card">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="postviora-stat-label">Images</span>
+                            <div class="postviora-stat-icon-wrap" style="background: rgba(16, 185, 129, 0.1); color: #10b981;">
+                                <MudIcon Icon="@Icons.Material.Outlined.Image" Size="Size.Small" />
+                            </div>
+                        </div>
+                        <div class="postviora-stat-value">@(_stats.ImagesCount)</div>
+                        <div class="postviora-stat-sub">JPG, PNG, WEBP UHD assets</div>
+                    </div>
+
+                    <!-- Card 3: Videos -->
+                    <div class="postviora-stat-card">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="postviora-stat-label">Videos</span>
+                            <div class="postviora-stat-icon-wrap" style="background: rgba(168, 85, 247, 0.1); color: #a855f7;">
+                                <MudIcon Icon="@Icons.Material.Outlined.Videocam" Size="Size.Small" />
+                            </div>
+                        </div>
+                        <div class="postviora-stat-value">@(_stats.VideosCount)</div>
+                        <div class="postviora-stat-sub">MP4, MOV video clips</div>
+                    </div>
+
+                    <!-- Card 4: Total Storage -->
+                    <div class="postviora-stat-card">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="postviora-stat-label">Storage Used</span>
+                            <div class="postviora-stat-icon-wrap" style="background: rgba(245, 158, 11, 0.1); color: #f59e0b;">
+                                <MudIcon Icon="@Icons.Material.Outlined.Storage" Size="Size.Small" />
+                            </div>
+                        </div>
+                        <div class="postviora-stat-value">@(string.IsNullOrWhiteSpace(_stats.TotalSizeFormatted) ? "0 B" : _stats.TotalSizeFormatted)</div>
+                        <div class="postviora-stat-sub" style="text-overflow: ellipsis; overflow: hidden; white-space: nowrap;" title="@_stats.ConfiguredFolderPath">
+                            @(_stats.ConfiguredFolderPath)
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Toolbar: Search, Filters, Sort, View Toggle -->
+                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                        <!-- Search Input -->
+                        <div style="flex: 1; min-width: 260px; max-width: 440px;">
+                            <MudTextField T="string"
+                                          @bind-Value="_filterRequest.Search"
+                                          Placeholder="Search images by name or path..."
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Adornment="Adornment.Start"
+                                          AdornmentIcon="@Icons.Material.Outlined.Search"
+                                          AdornmentColor="Color.Default"
+                                          Clearable="true"
+                                          OnKeyUp="@OnSearchKeyUp"
+                                          Immediate="false"
+                                          Style="font-size: 13px; background: #f8fafc;" />
+                        </div>
+
+                        <!-- Media Type Filter Chips -->
+                        <div class="d-flex align-items-center gap-1">
+                            <MudChip T="string"
+                                     Text="All Assets"
+                                     Variant="@(string.IsNullOrEmpty(_filterRequest.MediaType) ? Variant.Filled : Variant.Outlined)"
+                                     Color="@(string.IsNullOrEmpty(_filterRequest.MediaType) ? Color.Primary : Color.Default)"
+                                     Size="Size.Small"
+                                     OnClick="@(() => SetMediaTypeFilter(null))"
+                                     Style="cursor: pointer; font-weight: 600; font-size: 12px;" />
+
+                            <MudChip T="string"
+                                     Text="Images"
+                                     Variant="@(_filterRequest.MediaType == "image" ? Variant.Filled : Variant.Outlined)"
+                                     Color="@(_filterRequest.MediaType == "image" ? Color.Primary : Color.Default)"
+                                     Size="Size.Small"
+                                     Icon="@Icons.Material.Outlined.Image"
+                                     OnClick="@(() => SetMediaTypeFilter("image"))"
+                                     Style="cursor: pointer; font-weight: 600; font-size: 12px;" />
+
+                            <MudChip T="string"
+                                     Text="Videos"
+                                     Variant="@(_filterRequest.MediaType == "video" ? Variant.Filled : Variant.Outlined)"
+                                     Color="@(_filterRequest.MediaType == "video" ? Color.Primary : Color.Default)"
+                                     Size="Size.Small"
+                                     Icon="@Icons.Material.Outlined.Videocam"
+                                     OnClick="@(() => SetMediaTypeFilter("video"))"
+                                     Style="cursor: pointer; font-weight: 600; font-size: 12px;" />
+                        </div>
+
+                        <!-- Sort, View Mode & Refresh -->
+                        <div class="d-flex align-items-center gap-2">
+                            <div style="width: 165px;">
+                                <MudSelect T="string"
+                                           @bind-Value="_filterRequest.SortBy"
+                                           Variant="Variant.Outlined"
+                                           Margin="Margin.Dense"
+                                           SelectedValuesChanged="OnSortChanged"
+                                           Dense="true"
+                                           Style="font-size: 12px; background: #f8fafc;">
+                                    <MudSelectItem Value="@("date_desc")">Newest First</MudSelectItem>
+                                    <MudSelectItem Value="@("date_asc")">Oldest First</MudSelectItem>
+                                    <MudSelectItem Value="@("name_asc")">Name (A to Z)</MudSelectItem>
+                                    <MudSelectItem Value="@("name_desc")">Name (Z to A)</MudSelectItem>
+                                    <MudSelectItem Value="@("size_desc")">Size (Largest)</MudSelectItem>
+                                    <MudSelectItem Value="@("size_asc")">Size (Smallest)</MudSelectItem>
+                                </MudSelect>
+                            </div>
+
+                            <!-- View Toggle: Grid vs List -->
+                            <div class="d-flex align-items-center" style="border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; height: 36px; background: #ffffff;">
+                                <MudTooltip Text="Grid View">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.GridView"
+                                                   Size="Size.Small"
+                                                   Color="@(_isGridView ? Color.Primary : Color.Default)"
+                                                   OnClick="@(() => _isGridView = true)"
+                                                   Style="@(_isGridView ? "background: rgba(37,99,235,0.08); border-radius: 0;" : "border-radius: 0;")" />
+                                </MudTooltip>
+                                <MudTooltip Text="List View">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.ViewList"
+                                                   Size="Size.Small"
+                                                   Color="@(!_isGridView ? Color.Primary : Color.Default)"
+                                                   OnClick="@(() => _isGridView = false)"
+                                                   Style="@(!_isGridView ? "background: rgba(37,99,235,0.08); border-radius: 0;" : "border-radius: 0;")" />
+                                </MudTooltip>
+                            </div>
+
+                            <MudTooltip Text="Refresh Media">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Refresh"
+                                               Color="Color.Default"
+                                               Size="Size.Medium"
+                                               OnClick="RefreshAllDataAsync"
+                                               Disabled="@_isLoading"
+                                               Style="border: 1px solid #e2e8f0; border-radius: 6px; width: 36px; height: 36px; background: #ffffff;" />
+                            </MudTooltip>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Content Area: Skeletons, Empty State, or Media Content -->
+                @if (_isLoading)
+                {
+                    <div class="postviora-media-grid">
+                        @for (int i = 0; i < 8; i++)
+                        {
+                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; height: 300px; display: flex; flex-direction: column;">
+                                <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="190px" />
+                                <div style="padding: 14px; flex: 1;">
+                                    <MudSkeleton Width="80%" Height="18px" />
+                                    <MudSkeleton Width="50%" Height="14px" Class="mt-2" />
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else if (_mediaItems.Count == 0)
+                {
+                    <div style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 64px 24px; text-align: center;">
+                        <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(37, 99, 235, 0.08); color: #2563eb; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px auto;">
+                            <MudIcon Icon="@Icons.Material.Outlined.PhotoLibrary" Style="font-size: 32px;" />
+                        </div>
+                        <h3 style="font-size: 18px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">No Media Assets Found</h3>
+                        <p style="font-size: 13.5px; color: #64748b; max-width: 480px; margin: 0 auto 24px auto;">
+                            No images have been indexed from your Google Drive folder yet. Click below to sync <strong>@(_stats.ConfiguredFolderPath)</strong>.
+                        </p>
+                        <div class="d-flex justify-content-center gap-2">
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.Sync"
+                                       OnClick="HandleScanFolderAsync"
+                                       Disabled="@_isScanning"
+                                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px;">
+                                Sync from Google Drive Now
+                            </MudButton>
+                        </div>
+                    </div>
+                }
+                else if (_isGridView)
+                {
+                    <!-- GRID VIEW -->
+                    <div class="postviora-media-grid">
+                        @foreach (var item in _mediaItems)
+                        {
+                            <div class="postviora-media-card">
+                                <div class="postviora-thumbnail-box" @onclick="@(() => OpenPreviewDialog(item))">
+                                    @if (item.MimeType.StartsWith("image/"))
+                                    {
+                                        <img src="@MediaService.GetPreviewUrl(item.Id)"
+                                             alt="@item.Filename"
+                                             class="postviora-thumbnail-img"
+                                             loading="lazy"
+                                             onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'100\'><rect fill=\'%231e293b\' width=\'100\' height=\'100\'/><text fill=\'%2394a3b8\' x=\'50%\' y=\'50%\' text-anchor=\'middle\' dy=\'.3em\' font-family=\'sans-serif\' font-size=\'13\'>Image</text></svg>';" />
+                                    }
+                                    else
+                                    {
+                                        <div style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0f172a; color: #94a3b8;">
+                                            <MudIcon Icon="@Icons.Material.Outlined.Videocam" Style="font-size: 42px; margin-bottom: 4px;" />
+                                            <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.5px;">VIDEO CLIP</span>
+                                        </div>
+                                    }
+
+                                    <div style="position: absolute; top: 10px; left: 10px; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px); color: #ffffff; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; letter-spacing: 0.3px;">
+                                        @(GetFileExtension(item.Filename))
+                                    </div>
+
+                                    <div class="postviora-zoom-icon" title="Quick Preview">
+                                        <MudIcon Icon="@Icons.Material.Outlined.ZoomIn" Size="Size.Small" />
+                                    </div>
+
+                                    @if (!string.IsNullOrWhiteSpace(item.Dimensions))
+                                    {
+                                        <div style="position: absolute; bottom: 10px; left: 10px; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(8px); color: #ffffff; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 5px; display: flex; align-items: center; gap: 4px;">
+                                            <MudIcon Icon="@Icons.Material.Outlined.AspectRatio" Style="font-size: 12px;" />
+                                            <span>@item.Dimensions</span>
+                                        </div>
+                                    }
+                                </div>
+
+                                <div style="padding: 14px 16px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+                                    <div>
+                                        <div style="font-size: 13.5px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4;"
+                                             title="@item.Filename">
+                                            @item.Filename
+                                        </div>
+                                        <div class="d-flex align-items-center justify-content-between mt-1" style="font-size: 12px; color: #64748b;">
+                                            <span>@item.FileSizeFormatted</span>
+                                            <span>@(item.DiscoveredAt.ToString("MMM dd, yyyy"))</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex align-items-center justify-content-between gap-1 pt-2" style="border-top: 1px solid #f1f5f9;">
+                                        <MudButton Variant="Variant.Filled"
+                                                   Color="Color.Primary"
+                                                   Size="Size.Small"
+                                                   StartIcon="@Icons.Material.Outlined.AddBox"
+                                                   OnClick="@(() => HandleCreatePostWithMedia(item))"
+                                                   Style="text-transform: none; font-weight: 600; font-size: 12px; border-radius: 6px; height: 30px; padding: 0 10px;">
+                                            Create Post
+                                        </MudButton>
+
+                                        <div class="d-flex align-items-center gap-1">
+                                            <MudTooltip Text="Copy File Path">
+                                                <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy"
+                                                               Size="Size.Small"
+                                                               Color="Color.Default"
+                                                               OnClick="@(() => CopyFilePathToClipboard(item.FilePath))"
+                                                               Style="width: 30px; height: 30px; border-radius: 6px; color: #64748b;" />
+                                            </MudTooltip>
+
+                                            <MudTooltip Text="Full Preview">
+                                                <MudIconButton Icon="@Icons.Material.Outlined.Visibility"
+                                                               Size="Size.Small"
+                                                               Color="Color.Default"
+                                                               OnClick="@(() => OpenPreviewDialog(item))"
+                                                               Style="width: 30px; height: 30px; border-radius: 6px; color: #64748b;" />
+                                            </MudTooltip>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <!-- LIST VIEW -->
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+                        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+                            <thead>
+                                <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">
+                                    <th style="padding: 12px 16px; width: 64px;">Asset</th>
+                                    <th style="padding: 12px 16px;">Filename</th>
+                                    <th style="padding: 12px 16px;">Dimensions</th>
+                                    <th style="padding: 12px 16px;">Size</th>
+                                    <th style="padding: 12px 16px;">Discovered</th>
+                                    <th style="padding: 12px 16px; text-align: right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in _mediaItems)
+                                {
+                                    <tr style="border-bottom: 1px solid #f1f5f9;" class="postviora-table-row">
+                                        <td style="padding: 10px 16px;">
+                                            <div style="width: 48px; height: 36px; border-radius: 6px; overflow: hidden; background: #0f172a; cursor: pointer;"
+                                                 @onclick="@(() => OpenPreviewDialog(item))">
+                                                @if (item.MimeType.StartsWith("image/"))
+                                                {
+                                                    <img src="@MediaService.GetPreviewUrl(item.Id)" alt="" style="width: 100%; height: 100%; object-fit: cover;" />
+                                                }
+                                                else
+                                                {
+                                                    <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff;">
+                                                        <MudIcon Icon="@Icons.Material.Outlined.Videocam" Size="Size.Small" />
+                                                    </div>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td style="padding: 10px 16px;">
+                                            <div style="font-weight: 700; color: #0f172a;" title="@item.FilePath">@item.Filename</div>
+                                            <div style="font-size: 11.5px; color: #94a3b8; font-family: monospace;">@item.MimeType</div>
+                                        </td>
+                                        <td style="padding: 10px 16px; color: #475569; font-weight: 600;">
+                                            @(item.Dimensions ?? "—")
+                                        </td>
+                                        <td style="padding: 10px 16px; color: #475569;">
+                                            @item.FileSizeFormatted
+                                        </td>
+                                        <td style="padding: 10px 16px; color: #64748b;">
+                                            @(item.DiscoveredAt.ToString("MMM dd, yyyy"))
+                                        </td>
+                                        <td style="padding: 10px 16px; text-align: right;">
+                                            <div class="d-flex align-items-center justify-content-end gap-1">
+                                                <MudButton Variant="Variant.Outlined"
+                                                           Color="Color.Primary"
+                                                           Size="Size.Small"
+                                                           OnClick="@(() => HandleCreatePostWithMedia(item))"
+                                                           Style="text-transform: none; font-weight: 600; font-size: 12px; border-radius: 6px; height: 28px;">
+                                                    Create Post
+                                                </MudButton>
+                                                <MudTooltip Text="Copy Path">
+                                                    <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy"
+                                                                   Size="Size.Small"
+                                                                   OnClick="@(() => CopyFilePathToClipboard(item.FilePath))" />
+                                                </MudTooltip>
+                                                <MudTooltip Text="Preview">
+                                                    <MudIconButton Icon="@Icons.Material.Outlined.Visibility"
+                                                                   Size="Size.Small"
+                                                                   OnClick="@(() => OpenPreviewDialog(item))" />
+                                                </MudTooltip>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <!-- Bottom Pagination Bar -->
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 pt-3" style="border-top: 1px solid #e2e8f0;">
+                    <div style="font-size: 13px; color: #64748b;">
+                        Showing <strong>@((_pagedResponse.Page - 1) * _pagedResponse.PageSize + 1)</strong> to <strong>@(Math.Min(_pagedResponse.Page * _pagedResponse.PageSize, _pagedResponse.TotalCount))</strong> of <strong>@(_pagedResponse.TotalCount)</strong> assets
+                    </div>
+
+                    @if (_pagedResponse.TotalPages > 1)
+                    {
+                        <MudPagination Count="@_pagedResponse.TotalPages"
+                                       Selected="@_pagedResponse.Page"
+                                       SelectedChanged="OnPageChanged"
+                                       Color="Color.Primary"
+                                       Size="Size.Small"
+                                       ShowFirstButton="true"
+                                       ShowLastButton="true" />
+                    }
+                </div>
+            </div>
+        </MudTabPanel>
+
+        <!-- ========================================== -->
+        <!-- TAB 2: GOOGLE SHEET / EXCEL POST QUEUE    -->
+        <!-- ========================================== -->
+        <MudTabPanel Text="Google Sheet Queue"
+                     Icon="@Icons.Material.Filled.TableChart"
+                     BadgeData="@(_queueItems.Count > 0 ? _queueItems.Count.ToString() : null)"
+                     BadgeColor="Color.Success">
+
+            <div class="d-flex flex-column gap-4 pt-3">
+                <!-- 4-Column Stats Ribbon for Sheet Queue -->
+                <div class="postviora-stats-grid">
+                    <!-- Stat 1: Total Rows In Sheet -->
+                    <div class="postviora-stat-card">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="postviora-stat-label">Total In Sheet</span>
+                            <div class="postviora-stat-icon-wrap" style="background: rgba(34, 197, 94, 0.1); color: #16a34a;">
+                                <MudIcon Icon="@Icons.Material.Filled.TableChart" Size="Size.Small" />
+                            </div>
+                        </div>
+                        <div class="postviora-stat-value">@_queueItems.Count</div>
+                        <div class="postviora-stat-sub">Rows loaded from Google Sheet</div>
+                    </div>
+
+                    <!-- Stat 2: Ready To Post -->
+                    <div class="postviora-stat-card">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="postviora-stat-label">Ready To Post</span>
+                            <div class="postviora-stat-icon-wrap" style="background: rgba(16, 185, 129, 0.1); color: #10b981;">
+                                <MudIcon Icon="@Icons.Material.Filled.ScheduleSend" Size="Size.Small" />
+                            </div>
+                        </div>
+                        <div class="postviora-stat-value" style="color: #059669;">@(_queueItems.Count(q => q.Status == "Pending" || q.Status == "Ready"))</div>
+                        <div class="postviora-stat-sub">Pending images in queue</div>
+                    </div>
+
+                    <!-- Stat 3: Duplicate Protected -->
+                    <div class="postviora-stat-card">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="postviora-stat-label">Duplicate Protected</span>
+                            <div class="postviora-stat-icon-wrap" style="background: rgba(245, 158, 11, 0.1); color: #f59e0b;">
+                                <MudIcon Icon="@Icons.Material.Filled.Shield" Size="Size.Small" />
+                            </div>
+                        </div>
+                        <div class="postviora-stat-value" style="color: #d97706;">@(_queueItems.Count(q => q.IsDuplicate))</div>
+                        <div class="postviora-stat-sub">Skipped — already in Meta history</div>
+                    </div>
+
+                    <!-- Stat 4: Successfully Published -->
+                    <div class="postviora-stat-card">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="postviora-stat-label">Published</span>
+                            <div class="postviora-stat-icon-wrap" style="background: rgba(37, 99, 235, 0.1); color: #2563eb;">
+                                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />
+                            </div>
+                        </div>
+                        <div class="postviora-stat-value">@(_queueItems.Count(q => q.Status == "Published"))</div>
+                        <div class="postviora-stat-sub">Status marked in cloud sheet</div>
+                    </div>
+                </div>
+
+                <!-- Toolbar: Search, Status Filters, Refresh & Open Sheet External -->
+                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                        <div style="flex: 1; min-width: 260px; max-width: 400px;">
+                            <MudTextField T="string"
+                                          @bind-Value="_queueSearch"
+                                          Placeholder="Filter sheet rows by image or caption..."
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Adornment="Adornment.Start"
+                                          AdornmentIcon="@Icons.Material.Outlined.Search"
+                                          Clearable="true"
+                                          Immediate="true"
+                                          Style="font-size: 13px; background: #f8fafc;" />
+                        </div>
+
+                        <!-- Status Filter Chips -->
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <MudChip T="string"
+                                     Text="All Rows"
+                                     Variant="@(string.IsNullOrEmpty(_queueStatusFilter) || _queueStatusFilter == "all" ? Variant.Filled : Variant.Outlined)"
+                                     Color="@(string.IsNullOrEmpty(_queueStatusFilter) || _queueStatusFilter == "all" ? Color.Primary : Color.Default)"
+                                     Size="Size.Small"
+                                     OnClick="@(() => _queueStatusFilter = "all")"
+                                     Style="cursor: pointer; font-weight: 600; font-size: 12px;" />
+
+                            <MudChip T="string"
+                                     Text="Pending / Ready"
+                                     Variant="@(_queueStatusFilter == "pending" ? Variant.Filled : Variant.Outlined)"
+                                     Color="@(_queueStatusFilter == "pending" ? Color.Warning : Color.Default)"
+                                     Size="Size.Small"
+                                     OnClick="@(() => _queueStatusFilter = "pending")"
+                                     Style="cursor: pointer; font-weight: 600; font-size: 12px;" />
+
+                            <MudChip T="string"
+                                     Text="Published"
+                                     Variant="@(_queueStatusFilter == "published" ? Variant.Filled : Variant.Outlined)"
+                                     Color="@(_queueStatusFilter == "published" ? Color.Success : Color.Default)"
+                                     Size="Size.Small"
+                                     OnClick="@(() => _queueStatusFilter = "published")"
+                                     Style="cursor: pointer; font-weight: 600; font-size: 12px;" />
+
+                            <MudChip T="string"
+                                     Text="Duplicates"
+                                     Variant="@(_queueStatusFilter == "duplicate" ? Variant.Filled : Variant.Outlined)"
+                                     Color="@(_queueStatusFilter == "duplicate" ? Color.Error : Color.Default)"
+                                     Size="Size.Small"
+                                     OnClick="@(() => _queueStatusFilter = "duplicate")"
+                                     Style="cursor: pointer; font-weight: 600; font-size: 12px;" />
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="d-flex align-items-center gap-2">
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.OpenInNew"
+                                       Href="https://docs.google.com/spreadsheets/d/1h0ttj1QFM4mY56TE4cUqLkNl2TJh7zmMIQ6MYsOx8kg/edit"
+                                       Target="_blank"
+                                       Style="text-transform: none; font-weight: 600; font-size: 12px; border-radius: 6px; height: 36px;">
+                                Open Google Sheet
+                            </MudButton>
+
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.Refresh"
+                                       OnClick="LoadQueueDataAsync"
+                                       Disabled="@_isLoadingQueue"
+                                       Style="text-transform: none; font-weight: 600; font-size: 12px; border-radius: 6px; height: 36px;">
+                                Refresh Sheet
+                            </MudButton>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Google Sheet Data Table -->
+                @if (_isLoadingQueue)
+                {
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 32px; text-align: center;">
+                        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Class="mb-2" />
+                        <div style="font-size: 13.5px; font-weight: 600; color: #475569;">Reading live rows from Google Sheet...</div>
+                    </div>
+                }
+                else if (FilteredQueueItems.Count == 0)
+                {
+                    <div style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 48px 24px; text-align: center;">
+                        <div style="width: 56px; height: 56px; border-radius: 50%; background: rgba(34, 197, 94, 0.08); color: #16a34a; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px auto;">
+                            <MudIcon Icon="@Icons.Material.Filled.TableChart" Style="font-size: 28px;" />
+                        </div>
+                        <h3 style="font-size: 16px; font-weight: 700; color: #0f172a; margin-bottom: 4px;">No Google Sheet Rows Found</h3>
+                        <p style="font-size: 13px; color: #64748b; max-width: 480px; margin: 0 auto 16px auto;">
+                            Make sure your Google Sheet has rows with columns: <strong>ImageName, Caption, Tags, Platforms, ScheduleTime, Status</strong>.
+                        </p>
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Refresh"
+                                   OnClick="LoadQueueDataAsync"
+                                   Style="text-transform: none; font-weight: 600; font-size: 12.5px; border-radius: 6px;">
+                            Reload Sheet
+                        </MudButton>
+                    </div>
+                }
+                else
+                {
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+                        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+                            <thead>
+                                <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">
+                                    <th style="padding: 12px 16px; width: 64px;">Row</th>
+                                    <th style="padding: 12px 16px; min-width: 200px;">Image / Asset</th>
+                                    <th style="padding: 12px 16px; min-width: 240px;">Caption &amp; Tags</th>
+                                    <th style="padding: 12px 16px; width: 140px;">Destinations</th>
+                                    <th style="padding: 12px 16px; width: 130px;">Schedule Time</th>
+                                    <th style="padding: 12px 16px; width: 130px;">Status</th>
+                                    <th style="padding: 12px 16px; text-align: right; width: 150px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in FilteredQueueItems)
+                                {
+                                    <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.15s ease;" class="postviora-table-row">
+                                        <!-- Row Number -->
+                                        <td style="padding: 12px 16px;">
+                                            <span style="font-family: monospace; font-size: 11.5px; font-weight: 700; color: #64748b; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">
+                                                #@item.SheetRowNumber
+                                            </span>
+                                        </td>
+
+                                        <!-- Image Name + Drive Thumbnail -->
+                                        <td style="padding: 12px 16px;">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div style="width: 44px; height: 34px; border-radius: 5px; overflow: hidden; background: #0f172a; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                                    @if (item.MediaItemId.HasValue)
+                                                    {
+                                                        <img src="@MediaService.GetPreviewUrl(item.MediaItemId.Value)" alt="" style="width: 100%; height: 100%; object-fit: cover;" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <MudIcon Icon="@Icons.Material.Outlined.Image" Size="Size.Small" Style="color: #94a3b8;" />
+                                                    }
+                                                </div>
+                                                <div>
+                                                    <div style="font-weight: 700; color: #0f172a; font-size: 13px;">@item.ImageName</div>
+                                                    <div style="font-size: 11px;">
+                                                        @if (item.FileExists)
+                                                        {
+                                                            <span style="color: #16a34a; font-weight: 600;">✓ In Google Drive</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span style="color: #dc2626; font-weight: 600;">⚠ Missing in Drive folder</span>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+
+                                        <!-- Caption & Tags -->
+                                        <td style="padding: 12px 16px;">
+                                            <div style="font-size: 12.5px; color: #1e293b; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="@item.Caption">
+                                                @(string.IsNullOrWhiteSpace(item.Caption) ? "—" : item.Caption)
+                                            </div>
+                                            @if (!string.IsNullOrWhiteSpace(item.Tags))
+                                            {
+                                                <div style="font-size: 11.5px; color: #2563eb; font-weight: 600; margin-top: 2px;">
+                                                    @item.Tags
+                                                </div>
+                                            }
+                                        </td>
+
+                                        <!-- Destinations -->
+                                        <td style="padding: 12px 16px;">
+                                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                @if (string.IsNullOrWhiteSpace(item.Platforms) || item.Platforms.Contains("insta", StringComparison.OrdinalIgnoreCase) || item.Platforms.Equals("all", StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" Style="font-size: 10.5px; height: 22px; padding: 0 6px;">Instagram</MudChip>
+                                                }
+                                                @if (string.IsNullOrWhiteSpace(item.Platforms) || item.Platforms.Contains("face", StringComparison.OrdinalIgnoreCase) || item.Platforms.Equals("all", StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined" Style="font-size: 10.5px; height: 22px; padding: 0 6px;">Facebook</MudChip>
+                                                }
+                                            </div>
+                                        </td>
+
+                                        <!-- Schedule Time -->
+                                        <td style="padding: 12px 16px; color: #475569; font-size: 12px; font-weight: 500;">
+                                            @(string.IsNullOrWhiteSpace(item.ScheduleTime) ? "Immediate" : item.ScheduleTime)
+                                        </td>
+
+                                        <!-- Status Badge -->
+                                        <td style="padding: 12px 16px;">
+                                            @if (item.Status.Equals("Published", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled" Style="font-weight: 700; font-size: 11px;">Published</MudChip>
+                                            }
+                                            else if (item.IsDuplicate)
+                                            {
+                                                <MudTooltip Text="Already published in past history. Scheduler will safely skip this row to prevent duplicates.">
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled" Icon="@Icons.Material.Filled.Shield" Style="font-weight: 700; font-size: 11px;">Duplicate</MudChip>
+                                                </MudTooltip>
+                                            }
+                                            else if (!item.FileExists)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Filled" Style="font-weight: 700; font-size: 11px;">Missing Image</MudChip>
+                                            }
+                                            else
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Style="font-weight: 700; font-size: 11px;">Ready To Post</MudChip>
+                                            }
+                                        </td>
+
+                                        <!-- Actions -->
+                                        <td style="padding: 12px 16px; text-align: right;">
+                                            <div class="d-flex align-items-center justify-content-end gap-1">
+                                                <MudButton Variant="Variant.Filled"
+                                                           Color="Color.Primary"
+                                                           Size="Size.Small"
+                                                           StartIcon="@Icons.Material.Filled.Bolt"
+                                                           OnClick="@(() => HandleTriggerRowNowAsync(item))"
+                                                           Disabled="@(_isExecutingRow || item.Status.Equals("Published", StringComparison.OrdinalIgnoreCase) || !item.FileExists)"
+                                                           Style="text-transform: none; font-weight: 600; font-size: 11.5px; border-radius: 6px; height: 28px; padding: 0 8px;">
+                                                    @if (_isExecutingRow && _executingRowIndex == item.RowIndex)
+                                                    {
+                                                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Style="width: 12px; height: 12px;" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>Post Now</span>
+                                                    }
+                                                </MudButton>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </MudTabPanel>
+    </MudTabs>
+</div>
+
+<!-- Lightbox / High-Resolution Modal Dialog -->
+<MudDialog @bind-Visible="_previewOpen" Options="_dialogOptions">
+    <TitleContent>
+        <div class="d-flex align-items-center justify-content-between pe-4">
+            <div class="d-flex align-items-center gap-2">
+                <MudIcon Icon="@(_selectedItem?.MimeType.StartsWith("video/") == true ? Icons.Material.Outlined.Videocam : Icons.Material.Outlined.Image)" Color="Color.Primary" />
+                <span style="font-size: 16px; font-weight: 700; color: #0f172a;">@(_selectedItem?.Filename ?? "Asset Preview")</span>
+            </div>
+            <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="@(() => _previewOpen = false)" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_selectedItem != null)
+        {
+            <div class="d-flex flex-column gap-3">
+                <div style="background: #0b1120; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 280px; max-height: 520px;">
+                    @if (_selectedItem.MimeType.StartsWith("image/"))
+                    {
+                        <img src="@MediaService.GetPreviewUrl(_selectedItem.Id)"
+                             alt="@_selectedItem.Filename"
+                             style="max-width: 100%; max-height: 500px; object-fit: contain;" />
+                    }
+                    else
+                    {
+                        <video controls style="max-width: 100%; max-height: 500px;">
+                            <source src="@MediaService.GetPreviewUrl(_selectedItem.Id)" type="@_selectedItem.MimeType" />
+                            Your browser does not support the video tag.
+                        </video>
+                    }
+                </div>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px;">
+                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; font-size: 12.5px;">
+                        <div>
+                            <span style="color: #64748b; font-weight: 600;">Dimensions:</span>
+                            <div style="color: #0f172a; font-weight: 700; margin-top: 2px;">@(_selectedItem.Dimensions ?? "N/A")</div>
+                        </div>
+                        <div>
+                            <span style="color: #64748b; font-weight: 600;">File Size:</span>
+                            <div style="color: #0f172a; font-weight: 700; margin-top: 2px;">@_selectedItem.FileSizeFormatted</div>
+                        </div>
+                        <div>
+                            <span style="color: #64748b; font-weight: 600;">MIME Type:</span>
+                            <div style="color: #0f172a; font-weight: 700; margin-top: 2px;">@_selectedItem.MimeType</div>
+                        </div>
+                        <div>
+                            <span style="color: #64748b; font-weight: 600;">Discovered:</span>
+                            <div style="color: #0f172a; font-weight: 700; margin-top: 2px;">@(_selectedItem.DiscoveredAt.ToString("MMM dd, yyyy HH:mm"))</div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0;">
+                        <span style="color: #64748b; font-weight: 600; font-size: 12px;">Cloud Storage Virtual URI:</span>
+                        <div class="d-flex align-items-center justify-content-between p-2 mt-1" style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-family: monospace; font-size: 12px; color: #334155; word-break: break-all;">
+                            <span>@_selectedItem.FilePath</span>
+                            <MudTooltip Text="Copy URI">
+                                <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy"
+                                               Size="Size.Small"
+                                               OnClick="@(() => CopyFilePathToClipboard(_selectedItem.FilePath))" />
+                            </MudTooltip>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="@(() => _previewOpen = false)" Style="text-transform: none;">Close</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AddBox" OnClick="@(() => HandleCreatePostWithMedia(_selectedItem!))" Style="text-transform: none; font-weight: 600;">Use In New Post</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .postviora-breadcrumb-tag {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #64748b;
+        background: #f1f5f9;
+        padding: 2px 8px;
+        border-radius: 4px;
+    }
+    .postviora-status-pill-subtle {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #475569;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    .dot-green { background: #16a34a; }
+
+    .postviora-stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+    }
+    @@media (max-width: 1100px) {
+        .postviora-stats-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @@media (max-width: 600px) {
+        .postviora-stats-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .postviora-stat-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 16px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+    .postviora-stat-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .postviora-stat-icon-wrap {
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .postviora-stat-value {
+        font-size: 24px;
+        font-weight: 800;
+        color: #0f172a;
+    }
+    .postviora-stat-sub {
+        font-size: 11.5px;
+        color: #94a3b8;
+        margin-top: 2px;
+    }
+
+    .postviora-media-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 20px;
+    }
+
+    .postviora-media-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .postviora-media-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 12px 24px -4px rgba(15, 23, 42, 0.12), 0 4px 8px -4px rgba(15, 23, 42, 0.06);
+        border-color: #cbd5e1;
+    }
+
+    .postviora-thumbnail-box {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        background: #0f172a;
+        overflow: hidden;
+        cursor: pointer;
+    }
+    .postviora-thumbnail-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .postviora-media-card:hover .postviora-thumbnail-img {
+        transform: scale(1.05);
+    }
+
+    .postviora-zoom-icon {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        background: rgba(15, 23, 42, 0.6);
+        backdrop-filter: blur(8px);
+        border-radius: 50%;
+        width: 30px;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+        transition: background 0.2s ease, transform 0.2s ease;
+    }
+    .postviora-media-card:hover .postviora-zoom-icon {
+        background: rgba(37, 99, 235, 0.85);
+        transform: scale(1.08);
+    }
+
+    .postviora-table-row:hover {
+        background: #f8fafc;
+    }
+
+    /* Media Dual Tabs Custom Styling */
+    .postviora-media-tabs {
+        overflow: visible !important;
+    }
+    .postviora-media-tabs .mud-tabs-tabbar {
+        border-bottom: 1px solid #e2e8f0 !important;
+        background-color: #f8fafc !important;
+        border-top-left-radius: 8px !important;
+        border-top-right-radius: 8px !important;
+        padding: 6px 14px 0 14px !important;
+        overflow: visible !important;
+        min-height: 52px !important;
+    }
+    .postviora-media-tabs .mud-tab {
+        text-transform: none !important;
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        letter-spacing: -0.1px !important;
+        padding: 10px 24px 10px 16px !important;
+        min-height: 46px !important;
+        overflow: visible !important;
+        color: #64748b !important;
+    }
+    .postviora-media-tabs .mud-tab.mud-tab-active {
+        color: #2563eb !important;
+        font-weight: 700 !important;
+    }
+    .postviora-media-tabs .mud-tab-slider {
+        height: 3px !important;
+        border-radius: 3px 3px 0 0 !important;
+        background-color: #2563eb !important;
+    }
+    .postviora-media-tabs .mud-badge-root {
+        overflow: visible !important;
+        display: inline-flex !important;
+        align-items: center !important;
+    }
+    .postviora-media-tabs .mud-badge.mud-badge-top.right {
+        top: 2px !important;
+        right: -8px !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        height: 19px !important;
+        min-width: 19px !important;
+        padding: 0 5px !important;
+        border: 2px solid #ffffff !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+    }
+</style>
+
+@code {
+    private bool _isLoading = true;
+    private bool _isScanning = false;
+    private bool _previewOpen = false;
+    private bool _isGridView = true;
+    private MediaItemResponse? _selectedItem;
+
+    private GetAllMediaItemsRequest _filterRequest = new()
+    {
+        Page = 1,
+        PageSize = 24,
+        SortBy = "date_desc"
+    };
+
+    private PagedResponse<MediaItemResponse> _pagedResponse = new();
+    private List<MediaItemResponse> _mediaItems = [];
+    private MediaLibraryStatsResponse _stats = new();
+
+    // Sheet Queue State
+    private List<SchedulerQueueItemResponse> _queueItems = [];
+    private bool _isLoadingQueue = false;
+    private string? _queueSearch;
+    private string? _queueStatusFilter = "all";
+    private bool _isExecutingRow = false;
+    private int? _executingRowIndex;
+
+    private readonly DialogOptions _dialogOptions = new()
+    {
+        MaxWidth = MaxWidth.Medium,
+        FullWidth = true,
+        CloseButton = false,
+        CloseOnEscapeKey = true
+    };
+
+    private List<SchedulerQueueItemResponse> FilteredQueueItems
+    {
+        get
+        {
+            var q = _queueItems.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(_queueSearch))
+            {
+                var term = _queueSearch.Trim();
+                q = q.Where(x => (x.ImageName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                                 (x.Caption?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                                 (x.Tags?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_queueStatusFilter) && _queueStatusFilter != "all")
+            {
+                if (_queueStatusFilter == "pending")
+                {
+                    q = q.Where(x => (x.Status == "Pending" || x.Status == "Ready") && !x.IsDuplicate && x.FileExists);
+                }
+                else if (_queueStatusFilter == "published")
+                {
+                    q = q.Where(x => x.Status.Equals("Published", StringComparison.OrdinalIgnoreCase));
+                }
+                else if (_queueStatusFilter == "duplicate")
+                {
+                    q = q.Where(x => x.IsDuplicate);
+                }
+            }
+
+            return q.ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(LoadDataAsync(), LoadQueueDataAsync());
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var statsTask = MediaService.GetMediaStatsAsync();
+            var itemsTask = MediaService.GetAllMediaItemsAsync(_filterRequest);
+
+            await Task.WhenAll(statsTask, itemsTask);
+
+            var statsResult = await statsTask;
+            if (statsResult.Success && statsResult.Data != null)
+            {
+                _stats = statsResult.Data;
+            }
+
+            var itemsResult = await itemsTask;
+            if (itemsResult.Success && itemsResult.Data != null)
+            {
+                _pagedResponse = itemsResult.Data;
+                _mediaItems = _pagedResponse.Items.ToList();
+            }
+            else
+            {
+                Snackbar.Add(itemsResult.Message, Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to load media catalog: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadQueueDataAsync()
+    {
+        _isLoadingQueue = true;
+        try
+        {
+            var req = new GetAllSchedulerQueueRequest();
+            var res = await SchedulerService.GetAllSchedulerQueueItemsAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                _queueItems = res.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to load Google Sheet queue: {ex.Message}", Severity.Warning);
+        }
+        finally
+        {
+            _isLoadingQueue = false;
+        }
+    }
+
+    private async Task RefreshAllDataAsync()
+    {
+        await Task.WhenAll(LoadDataAsync(), LoadQueueDataAsync());
+        Snackbar.Add("Media catalog and sheet queue refreshed.", Severity.Info);
+    }
+
+    private async Task HandleScanFolderAsync()
+    {
+        if (_isScanning) return;
+
+        _isScanning = true;
+        try
+        {
+            var req = new ScanFolderRequest
+            {
+                FolderPath = _stats.ConfiguredFolderPath,
+                Recursive = true
+            };
+
+            var res = await MediaService.ScanFolderAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                Snackbar.Add(res.Data.Message, Severity.Success);
+                await Task.WhenAll(LoadDataAsync(), LoadQueueDataAsync());
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Scan failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isScanning = false;
+        }
+    }
+
+    private async Task HandleTriggerRowNowAsync(SchedulerQueueItemResponse item)
+    {
+        if (_isExecutingRow) return;
+
+        _isExecutingRow = true;
+        _executingRowIndex = item.RowIndex;
+        try
+        {
+            var req = new TriggerSchedulerRunRequest
+            {
+                RowIndex = item.RowIndex
+            };
+
+            var res = await SchedulerService.TriggerSchedulerRunAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                Snackbar.Add(res.Data.Message, res.Data.Success ? Severity.Success : Severity.Warning);
+                await LoadQueueDataAsync();
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Publishing failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isExecutingRow = false;
+            _executingRowIndex = null;
+        }
+    }
+
+    private async Task SetMediaTypeFilter(string? mediaType)
+    {
+        _filterRequest.MediaType = mediaType;
+        _filterRequest.Page = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnSearchKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or "Return")
+        {
+            _filterRequest.Page = 1;
+            await LoadDataAsync();
+        }
+    }
+
+    private async Task OnSortChanged()
+    {
+        _filterRequest.Page = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        _filterRequest.Search = null;
+        _filterRequest.MediaType = null;
+        _filterRequest.Page = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnPageChanged(int newPage)
+    {
+        _filterRequest.Page = newPage;
+        await LoadDataAsync();
+    }
+
+    private void OpenPreviewDialog(MediaItemResponse item)
+    {
+        _selectedItem = item;
+        _previewOpen = true;
+    }
+
+    private async Task CopyFilePathToClipboard(string filePath)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", filePath);
+            Snackbar.Add("File path copied to clipboard!", Severity.Success);
+        }
+        catch
+        {
+            Snackbar.Add("Could not copy path to clipboard automatically.", Severity.Warning);
+        }
+    }
+
+    private void HandleCreatePostWithMedia(MediaItemResponse item)
+    {
+        _previewOpen = false;
+        Navigation.NavigateTo($"posts/create?mediaId={item.Id}");
+    }
+
+    private static string GetFileExtension(string filename)
+    {
+        var ext = Path.GetExtension(filename).TrimStart('.').ToUpperInvariant();
+        return string.IsNullOrWhiteSpace(ext) ? "FILE" : ext;
+    }
+}

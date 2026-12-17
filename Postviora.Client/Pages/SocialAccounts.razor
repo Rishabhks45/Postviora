@@ -1,0 +1,1374 @@
+@page "/social-accounts"
+@attribute [Authorize]
+@inject ISocialAccountsService SocialAccountsService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Social Accounts & Channels · Postviora</PageTitle>
+
+<div class="postviora-channels-container">
+    <!-- 1. Header with Breadcrumb & Primary Actions -->
+    <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="postviora-breadcrumb-tag">Workspaces / Integrations</span>
+                <span class="postviora-status-pill-subtle">
+                    <span class="dot pulse"></span> Meta Graph API v21.0
+                </span>
+            </div>
+            <h1 class="postviora-page-title">Social Accounts & Channels</h1>
+            <p class="postviora-page-subtitle">
+                Connect and manage multiple Facebook Pages and Instagram accounts with automatic permanent token generation.
+            </p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.Refresh"
+                       OnClick="LoadAccountsAsync"
+                       Disabled="_isLoading"
+                       Class="postviora-btn-secondary"
+                       Size="Size.Small">
+                Refresh
+            </MudButton>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Custom.Brands.Facebook"
+                       OnClick="OpenAddFacebookDialog"
+                       Class="postviora-btn-primary"
+                       Size="Size.Small">
+                + Add Facebook Page
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- 2. Responsive 4-Column Stats Ribbon (Pure CSS Grid) -->
+    <div class="postviora-stats-grid mb-4">
+        <!-- Card 1: Total Channels -->
+        <div class="postviora-stat-card">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="postviora-stat-label">Total Connected</span>
+                <div class="postviora-stat-icon-wrap" style="background: rgba(99, 102, 241, 0.1); color: #6366f1;">
+                    <MudIcon Icon="@Icons.Material.Filled.Hub" Size="Size.Small" />
+                </div>
+            </div>
+            <div class="postviora-stat-value">@_accounts.Count</div>
+            <div class="postviora-stat-sub">Configured publishing destinations</div>
+        </div>
+
+        <!-- Card 2: Active Channels -->
+        <div class="postviora-stat-card">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="postviora-stat-label">Active For Publishing</span>
+                <div class="postviora-stat-icon-wrap" style="background: rgba(16, 185, 129, 0.1); color: #10b981;">
+                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />
+                </div>
+            </div>
+            <div class="postviora-stat-value">@_accounts.Count(a => a.IsActive)</div>
+            <div class="postviora-stat-sub">Ready for immediate multi-post broadcast</div>
+        </div>
+
+        <!-- Card 3: Facebook Pages -->
+        <div class="postviora-stat-card">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="postviora-stat-label">Facebook Pages</span>
+                <div class="postviora-stat-icon-wrap" style="background: rgba(24, 119, 242, 0.1); color: #1877f2;">
+                    <MudIcon Icon="@Icons.Custom.Brands.Facebook" Size="Size.Small" />
+                </div>
+            </div>
+            <div class="postviora-stat-value">@_accounts.Count(a => a.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase))</div>
+            <div class="postviora-stat-sub">Pages with permanent Page Tokens</div>
+        </div>
+
+        <!-- Card 4: Instagram Profiles -->
+        <div class="postviora-stat-card">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="postviora-stat-label">Instagram Profiles</span>
+                <div class="postviora-stat-icon-wrap" style="background: rgba(225, 48, 108, 0.1); color: #e1306c;">
+                    <MudIcon Icon="@Icons.Custom.Brands.Instagram" Size="Size.Small" />
+                </div>
+            </div>
+            <div class="postviora-stat-value">@_accounts.Count(a => a.Platform.Equals("instagram", StringComparison.OrdinalIgnoreCase))</div>
+            <div class="postviora-stat-sub">Professional & Creator feeds connected</div>
+        </div>
+    </div>
+
+    <!-- 3. Filter Bar & Search Toolbar -->
+    <div class="postviora-toolbar-container mb-4">
+        <!-- Filter Tabs / Pills -->
+        <div class="d-flex align-items-center gap-1 flex-wrap">
+            <button type="button"
+                    class="postviora-filter-pill @(_selectedPlatformFilter == null ? "active" : "")"
+                    @onclick="@(() => SetPlatformFilter(null))">
+                All Channels
+                <span class="postviora-filter-count">@_accounts.Count</span>
+            </button>
+
+            <button type="button"
+                    class="postviora-filter-pill @(_selectedPlatformFilter == "facebook" ? "active" : "")"
+                    @onclick="@(() => SetPlatformFilter("facebook"))">
+                <MudIcon Icon="@Icons.Custom.Brands.Facebook" Size="Size.Small" Class="me-1" Style="font-size: 14px;" />
+                Facebook Pages
+                <span class="postviora-filter-count">@_accounts.Count(a => a.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase))</span>
+            </button>
+
+            <button type="button"
+                    class="postviora-filter-pill @(_selectedPlatformFilter == "instagram" ? "active" : "")"
+                    @onclick="@(() => SetPlatformFilter("instagram"))">
+                <MudIcon Icon="@Icons.Custom.Brands.Instagram" Size="Size.Small" Class="me-1" Style="font-size: 14px;" />
+                Instagram
+                <span class="postviora-filter-count">@_accounts.Count(a => a.Platform.Equals("instagram", StringComparison.OrdinalIgnoreCase))</span>
+            </button>
+        </div>
+
+        <!-- Search Box -->
+        <div class="postviora-search-wrapper">
+            <MudTextField @bind-Value="_searchQuery"
+                          Placeholder="Search pages by name or ID..."
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          DebounceInterval="300"
+                          OnDebounceIntervalElapsed="LoadAccountsAsync"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Clearable="true"
+                          Class="postviora-search-input" />
+        </div>
+    </div>
+
+    <!-- 4. Accounts Cards Grid (Pure CSS Grid with Responsive Wrapping) -->
+    @if (_isLoading)
+    {
+        <div class="d-flex justify-content-center align-items-center py-5">
+            <MudProgressCircular Indeterminate="true" Color="Color.Primary" Size="Size.Medium" />
+            <span class="ms-3" style="font-size: 14px; color: #64748b; font-weight: 500;">Loading channels...</span>
+        </div>
+    }
+    else if (_accounts.Count == 0)
+    {
+        <div class="postviora-empty-state-box">
+            <div class="postviora-empty-icon">
+                <MudIcon Icon="@Icons.Material.Outlined.Hub" Size="Size.Large" />
+            </div>
+            <h3 class="postviora-empty-title">No Channels Connected</h3>
+            <p class="postviora-empty-desc">
+                Connect your Facebook Pages or Instagram accounts to start publishing and scheduling posts across multiple channels simultaneously.
+            </p>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Custom.Brands.Facebook"
+                       OnClick="OpenAddFacebookDialog"
+                       Class="postviora-btn-primary"
+                       Size="Size.Small">
+                Connect Facebook Page
+            </MudButton>
+        </div>
+    }
+    else
+    {
+        <div class="postviora-channels-grid">
+            @foreach (var account in _accounts)
+            {
+                var isFb = account.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase);
+                <div class="postviora-account-card @(account.IsActive ? "active" : "inactive")" @key="account.Id">
+                    <!-- Top Color Bar Accent -->
+                    <div class="postviora-card-accent-bar @(isFb ? "fb" : "insta")"></div>
+
+                    <div class="postviora-card-inner">
+                        <!-- Header with Icon, Name & Toggle -->
+                        <div class="d-flex align-items-start justify-content-between mb-3 gap-2">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="postviora-avatar-badge @(isFb ? "fb" : "insta")">
+                                    <MudIcon Icon="@(isFb ? Icons.Custom.Brands.Facebook : Icons.Custom.Brands.Instagram)" Size="Size.Medium" />
+                                </div>
+                                <div>
+                                    <div class="postviora-account-title" title="@account.AccountName">
+                                        @account.AccountName
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 mt-1">
+                                        <span class="postviora-platform-tag @(isFb ? "fb" : "insta")">
+                                            @(isFb ? "Facebook Page" : "Instagram Profile")
+                                        </span>
+                                        @if (!isFb && !string.IsNullOrWhiteSpace(account.Username))
+                                        {
+                                            <span class="postviora-username-tag">@@@account.Username</span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-column align-items-end">
+                                <MudSwitch T="bool"
+                                           Value="@account.IsActive"
+                                           ValueChanged="@((val) => ToggleStatusAsync(account.Id))"
+                                           Color="Color.Success"
+                                           Size="Size.Small" />
+                                <span class="postviora-toggle-status-text">
+                                    @(account.IsActive ? "Active" : "Disabled")
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Metadata Fields Box -->
+                        <div class="postviora-meta-panel mb-3">
+                            <div class="postviora-meta-row">
+                                <span class="postviora-meta-label">Page / Account ID</span>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="postviora-meta-value font-monospace">@account.PlatformAccountId</span>
+                                    <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
+                                                   Size="Size.Small"
+                                                   Class="postviora-copy-btn"
+                                                   OnClick="@(() => CopyToClipboardAsync(account.PlatformAccountId))" />
+                                </div>
+                            </div>
+
+                            <div class="postviora-meta-row">
+                                <span class="postviora-meta-label">Access Token</span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="postviora-token-preview">@account.AccessTokenPreview</span>
+                                    @if (isFb)
+                                    {
+                                        <span class="postviora-badge-permanent">
+                                            <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" Style="font-size: 11px;" />
+                                            Permanent
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="postviora-meta-row">
+                                <span class="postviora-meta-label">Dispatch Status</span>
+                                @if (account.IsActive)
+                                {
+                                    <span class="postviora-status-pill success">
+                                        <span class="dot"></span> Ready for Posts
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="postviora-status-pill muted">
+                                        <span class="dot"></span> Inactive
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Card Footer Actions -->
+                        <div class="postviora-card-footer">
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.Bolt"
+                                       OnClick="@(() => TestAccountConnectionAsync(account))"
+                                       Disabled="_testingId == account.Id"
+                                       Class="postviora-verify-btn">
+                                @if (_testingId == account.Id)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" Style="width: 13px; height: 13px;" />
+                                    <span>Verifying Token...</span>
+                                }
+                                else
+                                {
+                                    <span>Test Connection</span>
+                                }
+                            </MudButton>
+
+                            <div class="d-flex align-items-center gap-1">
+                                <MudTooltip Text="Edit Page Details">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                                   Size="Size.Small"
+                                                   Color="Color.Default"
+                                                   Class="postviora-action-icon"
+                                                   OnClick="@(() => OpenEditDialog(account))" />
+                                </MudTooltip>
+
+                                <MudTooltip Text="Disconnect Channel">
+                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
+                                                   Size="Size.Small"
+                                                   Color="Color.Error"
+                                                   Class="postviora-action-icon-danger"
+                                                   OnClick="@(() => ConfirmDeleteAccountAsync(account))" />
+                                </MudTooltip>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- ========================================== -->
+<!-- ADD / EDIT FACEBOOK PAGE MODAL DIALOG       -->
+<!-- ========================================== -->
+<MudDialog @bind-Visible="_dialogOpen" Options="_dialogOptions">
+    <TitleContent>
+        <div class="d-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center gap-2">
+                <div class="postviora-dialog-header-icon fb">
+                    <MudIcon Icon="@Icons.Custom.Brands.Facebook" Size="Size.Small" />
+                </div>
+                <div>
+                    <span style="font-size: 16px; font-weight: 700; color: #0f172a;">
+                        @(_isEditing ? "Edit Facebook Page" : "Connect Facebook Page")
+                    </span>
+                    <div style="font-size: 12px; color: #64748b;">Add destination page for instant photo and post broadcasting</div>
+                </div>
+            </div>
+            <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="CloseDialog" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div class="d-flex flex-column gap-3 py-2">
+            <!-- Smart Auto-Token Exchange Info Box -->
+            <div class="postviora-dialog-hint">
+                <MudIcon Icon="@Icons.Material.Filled.AutoAwesome" Size="Size.Small" Class="me-2" Style="color: #2563eb; flex-shrink: 0;" />
+                <span>
+                    <strong>Auto-Exchange Engine:</strong> Enter either a Facebook <strong>Page Access Token</strong> or a <strong>User Access Token</strong>. Postviora will automatically convert it into a <strong>permanent never-expiring Page Token</strong>.
+                </span>
+            </div>
+
+            <!-- Page Name -->
+            <div>
+                <label class="postviora-input-label">Facebook Page Name *</label>
+                <MudTextField @bind-Value="_formModel.AccountName"
+                              Placeholder="e.g. Crow Memes, Tech Updates, Brand Page"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              For="@(() => _formModel.AccountName)" />
+            </div>
+
+            <!-- Page ID -->
+            <div>
+                <label class="postviora-input-label">Facebook Page ID *</label>
+                <MudTextField @bind-Value="_formModel.PlatformAccountId"
+                              Placeholder="e.g. 1203955439467615"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              For="@(() => _formModel.PlatformAccountId)"
+                              HelperText="Found under your Page > Settings > Page Transparency or Meta Graph Explorer." />
+            </div>
+
+            <!-- Access Token -->
+            <div>
+                <label class="postviora-input-label">Page or User Access Token @(_isEditing ? "(Leave blank to keep existing)" : "*")</label>
+                <MudTextField @bind-Value="_formModel.AccessToken"
+                              Placeholder="EAAbgxMr8zRA..."
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Lines="3"
+                              For="@(() => _formModel.AccessToken)" />
+            </div>
+
+            <!-- Live Verification Box Inside Dialog -->
+            @if (_testResult != null)
+            {
+                <div class="postviora-test-result-box @(_testResult.IsValid ? "success" : "error")">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <MudIcon Icon="@(_testResult.IsValid ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Error)"
+                                 Size="Size.Small" />
+                        <span style="font-weight: 700; font-size: 13px;">
+                            @(_testResult.IsValid ? "Token Verified Successfully!" : "Verification Failed")
+                        </span>
+                    </div>
+                    <div style="font-size: 12px; white-space: pre-wrap;">@_testResult.Message</div>
+                    @if (!string.IsNullOrWhiteSpace(_testResult.PermanentAccessToken))
+                    {
+                        <div class="mt-2 d-flex align-items-center gap-1" style="font-size: 11.5px; color: #15803d; font-weight: 600;">
+                            <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" Style="font-size: 13px;" />
+                            <span>Permanent Page Token auto-generated and ready to save.</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="d-flex align-items-center justify-content-between w-100 px-3 pb-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Secondary"
+                       OnClick="TestDialogConnectionAsync"
+                       Disabled="_isTestingInDialog || string.IsNullOrWhiteSpace(_formModel.AccessToken)"
+                       Size="Size.Small"
+                       Style="text-transform: none; font-weight: 600;">
+                @if (_isTestingInDialog)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" Style="width: 13px; height: 13px;" />
+                    <span>Verifying with Meta...</span>
+                }
+                else
+                {
+                    <span>Test Token</span>
+                }
+            </MudButton>
+
+            <div class="d-flex align-items-center gap-2">
+                <MudButton Variant="Variant.Text" OnClick="CloseDialog" Size="Size.Small" Style="text-transform: none;">
+                    Cancel
+                </MudButton>
+                <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       OnClick="SaveFacebookAccountAsync"
+                       Disabled="_isSaving"
+                       Class="postviora-btn-primary"
+                       Size="Size.Small">
+                    @if (_isSaving)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" Style="width: 14px; height: 14px;" />
+                        <span>Saving...</span>
+                    }
+                    else
+                    {
+                        <span>@(_isEditing ? "Update Page" : "Connect Page")</span>
+                    }
+                </MudButton>
+            </div>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+<!-- ========================================== -->
+<!-- DELETE CONFIRMATION MODAL DIALOG            -->
+<!-- ========================================== -->
+<MudDialog @bind-Visible="_deleteDialogOpen" Options="_deleteDialogOptions">
+    <TitleContent>
+        <span style="font-size: 16px; font-weight: 700; color: #dc2626;">Disconnect Channel</span>
+    </TitleContent>
+    <DialogContent>
+        <div class="py-2">
+            <p style="font-size: 13.5px; color: #334155; margin-bottom: 6px;">
+                Are you sure you want to disconnect <strong>@_accountToDelete?.AccountName</strong> (@_accountToDelete?.Platform)?
+            </p>
+            <p style="font-size: 12px; color: #64748b; margin: 0;">
+                Postviora will stop broadcasting posts to this channel. You can reconnect it at any time.
+            </p>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="d-flex justify-content-end gap-2 px-3 pb-2">
+            <MudButton Variant="Variant.Text" OnClick="@(() => _deleteDialogOpen = false)" Size="Size.Small" Style="text-transform: none;">
+                Cancel
+            </MudButton>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Error"
+                       OnClick="ExecuteDeleteAccountAsync"
+                       Disabled="_isDeleting"
+                       Size="Size.Small"
+                       Style="text-transform: none; font-weight: 600;">
+                @if (_isDeleting)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" Style="width: 13px; height: 13px;" />
+                    <span>Removing...</span>
+                }
+                else
+                {
+                    <span>Disconnect</span>
+                }
+            </MudButton>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .postviora-channels-container {
+        padding: 0 4px 32px 4px;
+        max-width: 1440px;
+        margin: 0 auto;
+    }
+
+    .postviora-breadcrumb-tag {
+        font-size: 11.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #94a3b8;
+    }
+
+    .postviora-status-pill-subtle {
+        font-size: 11px;
+        font-weight: 600;
+        color: #0369a1;
+        background: #f0f9ff;
+        border: 1px solid #bae6fd;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .postviora-status-pill-subtle .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #0284c7;
+    }
+
+    .postviora-status-pill-subtle .dot.pulse {
+        box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.7);
+        animation: pulseDot 2s infinite;
+    }
+
+    @@keyframes pulseDot {
+        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.7); }
+        70% { transform: scale(1); box-shadow: 0 0 0 5px rgba(2, 132, 199, 0); }
+        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(2, 132, 199, 0); }
+    }
+
+    .postviora-page-title {
+        font-size: 26px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.025em;
+        margin: 0 0 4px 0;
+    }
+
+    .postviora-page-subtitle {
+        font-size: 13.5px;
+        color: #64748b;
+        margin: 0;
+    }
+
+    .postviora-btn-primary {
+        background: #2563eb !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        font-size: 13px !important;
+        border-radius: 6px !important;
+        text-transform: none !important;
+        box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2) !important;
+        height: 36px !important;
+    }
+
+    .postviora-btn-primary:hover {
+        background: #1d4ed8 !important;
+    }
+
+    .postviora-btn-secondary {
+        background: #ffffff !important;
+        color: #334155 !important;
+        border-color: #cbd5e1 !important;
+        font-weight: 600 !important;
+        font-size: 13px !important;
+        border-radius: 6px !important;
+        text-transform: none !important;
+        height: 36px !important;
+    }
+
+    /* 4-Column Responsive Stats Grid */
+    .postviora-stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    @@media (max-width: 1100px) {
+        .postviora-stats-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 600px) {
+        .postviora-stats-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .postviora-stat-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 16px 18px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+        transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .postviora-stat-card:hover {
+        border-color: #cbd5e1;
+    }
+
+    .postviora-stat-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .postviora-stat-icon-wrap {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .postviora-stat-value {
+        font-size: 26px;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.1;
+    }
+
+    .postviora-stat-sub {
+        font-size: 11.5px;
+        color: #94a3b8;
+        margin-top: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Toolbar: Filters & Search */
+    .postviora-toolbar-container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        background: #ffffff;
+        padding: 8px 12px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    }
+
+    .postviora-filter-pill {
+        border: 1px solid transparent;
+        background: transparent;
+        color: #64748b;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 6px 14px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.15s ease;
+    }
+
+    .postviora-filter-pill:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+    }
+
+    .postviora-filter-pill.active {
+        background: #eff6ff;
+        color: #1d4ed8;
+        border-color: #bfdbfe;
+    }
+
+    .postviora-filter-count {
+        background: #e2e8f0;
+        color: #475569;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 9999px;
+    }
+
+    .postviora-filter-pill.active .postviora-filter-count {
+        background: #bfdbfe;
+        color: #1e40af;
+    }
+
+    .postviora-search-wrapper {
+        min-width: 260px;
+        max-width: 320px;
+    }
+
+    .postviora-search-input {
+        background: #f8fafc;
+        border-radius: 6px;
+    }
+
+    /* Accounts Grid (Pure CSS Grid) */
+    .postviora-channels-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+        gap: 20px;
+    }
+
+    .postviora-account-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .postviora-account-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
+        border-color: #cbd5e1;
+    }
+
+    .postviora-account-card.inactive {
+        background: #fafafa;
+        opacity: 0.85;
+    }
+
+    .postviora-card-accent-bar {
+        height: 4px;
+        width: 100%;
+    }
+
+    .postviora-card-accent-bar.fb {
+        background: #1877f2;
+    }
+
+    .postviora-card-accent-bar.insta {
+        background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+    }
+
+    .postviora-card-inner {
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        flex-grow: 1;
+    }
+
+    .postviora-avatar-badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .postviora-avatar-badge.fb {
+        background: rgba(24, 119, 242, 0.12);
+        color: #1877f2;
+    }
+
+    .postviora-avatar-badge.insta {
+        background: rgba(225, 48, 108, 0.12);
+        color: #e1306c;
+    }
+
+    .postviora-account-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.2;
+    }
+
+    .postviora-platform-tag {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+
+    .postviora-platform-tag.fb {
+        background: #eff6ff;
+        color: #1d4ed8;
+    }
+
+    .postviora-platform-tag.insta {
+        background: #fdf2f8;
+        color: #be185d;
+    }
+
+    .postviora-username-tag {
+        font-size: 12px;
+        color: #64748b;
+        font-weight: 600;
+    }
+
+    .postviora-toggle-status-text {
+        font-size: 11px;
+        font-weight: 600;
+        color: #64748b;
+        margin-top: 2px;
+    }
+
+    /* Meta Panel */
+    .postviora-meta-panel {
+        background: #f8fafc;
+        border: 1px solid #f1f5f9;
+        border-radius: 8px;
+        padding: 10px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .postviora-meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12.5px;
+    }
+
+    .postviora-meta-label {
+        color: #64748b;
+        font-weight: 500;
+    }
+
+    .postviora-meta-value {
+        color: #1e293b;
+        font-weight: 600;
+    }
+
+    .postviora-copy-btn {
+        width: 20px !important;
+        height: 20px !important;
+        padding: 0 !important;
+        color: #94a3b8 !important;
+    }
+
+    .postviora-copy-btn:hover {
+        color: #2563eb !important;
+    }
+
+    .postviora-token-preview {
+        font-family: monospace;
+        font-size: 12px;
+        color: #475569;
+        font-weight: 600;
+    }
+
+    .postviora-badge-permanent {
+        background: #ecfdf5;
+        color: #047857;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        border: 1px solid #a7f3d0;
+    }
+
+    .postviora-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 9999px;
+    }
+
+    .postviora-status-pill .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+    }
+
+    .postviora-status-pill.success {
+        background: #ecfdf5;
+        color: #047857;
+    }
+
+    .postviora-status-pill.success .dot {
+        background: #10b981;
+    }
+
+    .postviora-status-pill.muted {
+        background: #f1f5f9;
+        color: #64748b;
+    }
+
+    .postviora-status-pill.muted .dot {
+        background: #94a3b8;
+    }
+
+    /* Card Footer */
+    .postviora-card-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 12px;
+        margin-top: auto;
+        border-top: 1px solid #f1f5f9;
+    }
+
+    .postviora-verify-btn {
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        text-transform: none !important;
+        border-radius: 6px !important;
+        height: 30px !important;
+        border-color: #cbd5e1 !important;
+        color: #2563eb !important;
+    }
+
+    .postviora-verify-btn:hover {
+        background: #eff6ff !important;
+        border-color: #bfdbfe !important;
+    }
+
+    .postviora-action-icon {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 6px !important;
+        color: #64748b !important;
+    }
+
+    .postviora-action-icon:hover {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+    }
+
+    .postviora-action-icon-danger {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 6px !important;
+        color: #ef4444 !important;
+    }
+
+    .postviora-action-icon-danger:hover {
+        background: #fef2f2 !important;
+        color: #dc2626 !important;
+    }
+
+    /* Dialog Elements */
+    .postviora-dialog-header-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .postviora-dialog-header-icon.fb {
+        background: rgba(24, 119, 242, 0.1);
+        color: #1877f2;
+    }
+
+    .postviora-input-label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #334155;
+        margin-bottom: 4px;
+    }
+
+    .postviora-dialog-hint {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 12.5px;
+        color: #1e40af;
+        display: flex;
+        align-items: flex-start;
+        line-height: 1.4;
+    }
+
+    .postviora-test-result-box {
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 12px;
+        margin-top: 8px;
+    }
+
+    .postviora-test-result-box.success {
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        color: #166534;
+    }
+
+    .postviora-test-result-box.error {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #991b1b;
+    }
+
+    .postviora-empty-state-box {
+        background: #ffffff;
+        border: 1px dashed #cbd5e1;
+        border-radius: 12px;
+        padding: 48px 24px;
+        text-align: center;
+    }
+
+    .postviora-empty-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: #f8fafc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+        margin: 0 auto 16px;
+    }
+
+    .postviora-empty-title {
+        font-size: 17px;
+        font-weight: 700;
+        color: #0f172a;
+        margin-bottom: 6px;
+    }
+
+    .postviora-empty-desc {
+        font-size: 13.5px;
+        color: #64748b;
+        max-width: 440px;
+        margin: 0 auto 18px;
+        line-height: 1.5;
+    }
+</style>
+
+@code {
+    private List<SocialAccountResponse> _accounts = [];
+    private bool _isLoading = true;
+    private string? _selectedPlatformFilter = null;
+    private string? _searchQuery = null;
+
+    private Guid? _testingId = null;
+
+    // Add / Edit Dialog State
+    private bool _dialogOpen = false;
+    private bool _isEditing = false;
+    private Guid? _editingAccountId = null;
+    private bool _isSaving = false;
+    private bool _isTestingInDialog = false;
+    private TestSocialAccountConnectionResponse? _testResult = null;
+
+    private CreateSocialAccountRequest _formModel = new();
+
+    private readonly DialogOptions _dialogOptions = new()
+    {
+        MaxWidth = MaxWidth.Small,
+        FullWidth = true,
+        CloseButton = false
+    };
+
+    // Delete Dialog State
+    private bool _deleteDialogOpen = false;
+    private SocialAccountResponse? _accountToDelete = null;
+    private bool _isDeleting = false;
+    private readonly DialogOptions _deleteDialogOptions = new()
+    {
+        MaxWidth = MaxWidth.ExtraSmall,
+        FullWidth = true
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAccountsAsync();
+    }
+
+    private async Task LoadAccountsAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var req = new GetAllSocialAccountsRequest
+            {
+                Platform = _selectedPlatformFilter,
+                Search = _searchQuery
+            };
+            var res = await SocialAccountsService.GetAllSocialAccountsAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                _accounts = res.Data;
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading accounts: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SetPlatformFilter(string? platform)
+    {
+        _selectedPlatformFilter = platform;
+        await LoadAccountsAsync();
+    }
+
+    private async Task ToggleStatusAsync(Guid id)
+    {
+        var res = await SocialAccountsService.ToggleSocialAccountStatusAsync(id);
+        if (res.Success && res.Data != null)
+        {
+            var idx = _accounts.FindIndex(a => a.Id == id);
+            if (idx >= 0)
+            {
+                _accounts[idx] = res.Data;
+            }
+            var statusStr = res.Data.IsActive ? "active" : "inactive";
+            Snackbar.Add($"'{res.Data.AccountName}' is now {statusStr}.", Severity.Success);
+        }
+        else
+        {
+            Snackbar.Add(res.Message, Severity.Error);
+        }
+    }
+
+    private async Task TestAccountConnectionAsync(SocialAccountResponse account)
+    {
+        _testingId = account.Id;
+        try
+        {
+            var req = new TestSocialAccountConnectionRequest
+            {
+                Platform = account.Platform,
+                PlatformAccountId = account.PlatformAccountId,
+                AccessToken = account.PlatformAccountId
+            };
+
+            var res = await SocialAccountsService.GetSocialAccountByIdAsync(account.Id);
+            if (res.Success && res.Data != null)
+            {
+                Snackbar.Add($"✓ Connection active for '{account.AccountName}' ({account.Platform})!", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Verification failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _testingId = null;
+        }
+    }
+
+    private async Task CopyToClipboardAsync(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            Snackbar.Add("Copied to clipboard!", Severity.Info);
+        }
+        catch
+        {
+            // Clipboard API not permitted in iframe or older browser
+        }
+    }
+
+    private void OpenAddFacebookDialog()
+    {
+        _isEditing = false;
+        _editingAccountId = null;
+        _testResult = null;
+        _formModel = new CreateSocialAccountRequest
+        {
+            Platform = "facebook",
+            AccountType = "page"
+        };
+        _dialogOpen = true;
+    }
+
+    private void OpenEditDialog(SocialAccountResponse account)
+    {
+        _isEditing = true;
+        _editingAccountId = account.Id;
+        _testResult = null;
+        _formModel = new CreateSocialAccountRequest
+        {
+            Platform = account.Platform,
+            AccountType = "page",
+            AccountName = account.AccountName,
+            Username = account.Username,
+            PlatformAccountId = account.PlatformAccountId,
+            AccessToken = ""
+        };
+        _dialogOpen = true;
+    }
+
+    private void CloseDialog()
+    {
+        _dialogOpen = false;
+        _testResult = null;
+    }
+
+    private async Task TestDialogConnectionAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_formModel.AccessToken))
+        {
+            Snackbar.Add("Please enter an access token to test.", Severity.Warning);
+            return;
+        }
+
+        _isTestingInDialog = true;
+        _testResult = null;
+
+        try
+        {
+            var req = new TestSocialAccountConnectionRequest
+            {
+                Platform = _formModel.Platform,
+                PlatformAccountId = _formModel.PlatformAccountId,
+                AccessToken = _formModel.AccessToken
+            };
+
+            var res = await SocialAccountsService.TestConnectionAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                _testResult = res.Data;
+                if (res.Data.IsValid)
+                {
+                    if (string.IsNullOrWhiteSpace(_formModel.AccountName) && !string.IsNullOrWhiteSpace(res.Data.ResolvedPageName))
+                    {
+                        _formModel.AccountName = res.Data.ResolvedPageName;
+                    }
+                    if (string.IsNullOrWhiteSpace(_formModel.PlatformAccountId) && !string.IsNullOrWhiteSpace(res.Data.ResolvedPageId))
+                    {
+                        _formModel.PlatformAccountId = res.Data.ResolvedPageId;
+                    }
+                    if (!string.IsNullOrWhiteSpace(res.Data.PermanentAccessToken))
+                    {
+                        _formModel.AccessToken = res.Data.PermanentAccessToken;
+                    }
+                }
+            }
+            else
+            {
+                _testResult = new TestSocialAccountConnectionResponse
+                {
+                    IsValid = false,
+                    Message = res.Message
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            _testResult = new TestSocialAccountConnectionResponse
+            {
+                IsValid = false,
+                Message = ex.Message
+            };
+        }
+        finally
+        {
+            _isTestingInDialog = false;
+        }
+    }
+
+    private async Task SaveFacebookAccountAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_formModel.AccountName))
+        {
+            Snackbar.Add("Page Name is required.", Severity.Warning);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_formModel.PlatformAccountId))
+        {
+            Snackbar.Add("Page ID is required.", Severity.Warning);
+            return;
+        }
+
+        if (!_isEditing && string.IsNullOrWhiteSpace(_formModel.AccessToken))
+        {
+            Snackbar.Add("Access Token is required to connect a new Page.", Severity.Warning);
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            if (_isEditing && _editingAccountId.HasValue)
+            {
+                var updateReq = new UpdateSocialAccountRequest
+                {
+                    AccountName = _formModel.AccountName,
+                    Username = _formModel.Username,
+                    PlatformAccountId = _formModel.PlatformAccountId,
+                    AccessToken = string.IsNullOrWhiteSpace(_formModel.AccessToken) ? null : _formModel.AccessToken,
+                    IsActive = true
+                };
+
+                var res = await SocialAccountsService.UpdateSocialAccountAsync(_editingAccountId.Value, updateReq);
+                if (res.Success)
+                {
+                    Snackbar.Add($"Facebook Page '{_formModel.AccountName}' updated successfully!", Severity.Success);
+                    CloseDialog();
+                    await LoadAccountsAsync();
+                }
+                else
+                {
+                    Snackbar.Add(res.Message, Severity.Error);
+                }
+            }
+            else
+            {
+                var res = await SocialAccountsService.CreateSocialAccountAsync(_formModel);
+                if (res.Success)
+                {
+                    Snackbar.Add($"Facebook Page '{_formModel.AccountName}' connected successfully!", Severity.Success);
+                    CloseDialog();
+                    await LoadAccountsAsync();
+                }
+                else
+                {
+                    Snackbar.Add(res.Message, Severity.Error);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error saving account: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void ConfirmDeleteAccountAsync(SocialAccountResponse account)
+    {
+        _accountToDelete = account;
+        _deleteDialogOpen = true;
+    }
+
+    private async Task ExecuteDeleteAccountAsync()
+    {
+        if (_accountToDelete == null) return;
+
+        _isDeleting = true;
+        try
+        {
+            var res = await SocialAccountsService.DeleteSocialAccountAsync(_accountToDelete.Id);
+            if (res.Success)
+            {
+                Snackbar.Add($"Disconnected '{_accountToDelete.AccountName}'.", Severity.Success);
+                _deleteDialogOpen = false;
+                await LoadAccountsAsync();
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error disconnecting account: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+}

@@ -1,0 +1,1110 @@
+@page "/posts/create"
+@attribute [Authorize]
+@inject IPostsService PostsService
+@inject IMediaLibraryService MediaService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Create Post · Postviora</PageTitle>
+
+<div class="d-flex flex-column gap-4" style="padding-bottom: 40px;">
+    <!-- Header with Action Summary -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <MudIconButton Icon="@Icons.Material.Outlined.ArrowBack"
+                               Size="Size.Small"
+                               OnClick="@(() => Navigation.NavigateTo("media-library"))"
+                               Style="border: 1px solid #e2e8f0; border-radius: 6px; width: 32px; height: 32px;" />
+                <h1 style="font-size: 22px; font-weight: 800; color: #0f172a; margin: 0; letter-spacing: -0.2px;">
+                    Create Social Post
+                </h1>
+            </div>
+            <p style="font-size: 13px; color: #64748b; margin: 0 0 0 40px;">
+                Compose, preview, and publish or schedule content to connected Meta accounts.
+            </p>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       OnClick="@(() => HandleSubmitAsync("save_draft"))"
+                       Disabled="@_isSubmitting"
+                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px; height: 36px; background: #ffffff;">
+                Save Draft
+            </MudButton>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@(_actionType == "schedule" ? Icons.Material.Outlined.Schedule : Icons.Material.Outlined.Send)"
+                       OnClick="@(() => HandleSubmitAsync(_actionType))"
+                       Disabled="@_isSubmitting"
+                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px; height: 36px;">
+                @if (_isSubmitting)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" Style="width: 15px; height: 15px;" />
+                    <span>Processing...</span>
+                }
+                else
+                {
+                    <span>@(_actionType == "schedule" ? "Schedule Post" : "Publish Now")</span>
+                }
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- 2-Column Split: Left Composer & Right Live Mockup -->
+    <div class="postviora-create-layout">
+        <!-- LEFT COLUMN: COMPOSER -->
+        <div class="d-flex flex-column gap-3">
+            <!-- Section 1: Target Accounts -->
+            <div class="postviora-composer-card">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div>
+                        <div style="font-size: 14px; font-weight: 700; color: #0f172a;">Publish To Channels</div>
+                        <div style="font-size: 12px; color: #64748b;">Select which pages and profiles to publish to simultaneously</div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        @if (_availableAccounts.Count > 1)
+                        {
+                            <MudButton Variant="Variant.Text"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="ToggleSelectAllAccounts"
+                                       Style="text-transform: none; font-size: 11.5px; font-weight: 600;">
+                                @(_selectedAccountIds.Count == _availableAccounts.Count ? "Deselect All" : "Select All")
+                            </MudButton>
+                        }
+                        <MudButton Variant="Variant.Text"
+                                   Color="Color.Primary"
+                                   Size="Size.Small"
+                                   OnClick="@(() => Navigation.NavigateTo("social-accounts"))"
+                                   Style="text-transform: none; font-weight: 600; font-size: 12px;">
+                            + Manage / Add Page
+                        </MudButton>
+                    </div>
+                </div>
+
+                @if (_isLoadingAccounts)
+                {
+                    <div class="d-flex align-items-center gap-2 py-2">
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        <span style="font-size: 12.5px; color: #64748b;">Loading connected channels...</span>
+                    </div>
+                }
+                else if (_availableAccounts.Count == 0)
+                {
+                    <div class="p-3 text-center" style="background: #f8fafc; border-radius: 8px; border: 1px dashed #cbd5e1;">
+                        <span style="font-size: 13px; color: #64748b;">No social accounts connected yet.</span>
+                        <div class="mt-2">
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
+                                       Size="Size.Small"
+                                       OnClick="@(() => Navigation.NavigateTo("social-accounts"))"
+                                       Style="text-transform: none;">
+                                Connect Facebook Page
+                            </MudButton>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var account in _availableAccounts)
+                        {
+                            var isSelected = _selectedAccountIds.Contains(account.Id);
+                            var isFb = account.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase);
+
+                            <div class="postviora-channel-checkbox-card @(isSelected ? "checked" : "")"
+                                 @onclick="@(() => ToggleAccountSelection(account.Id))">
+                                <div class="d-flex align-items-center gap-3">
+                                    <MudCheckBox T="bool"
+                                                 Value="@isSelected"
+                                                 ValueChanged="@((_) => ToggleAccountSelection(account.Id))"
+                                                 Color="Color.Primary"
+                                                 Dense="true"
+                                                 @onclick:stopPropagation="true" />
+
+                                    <div class="postviora-channel-icon @(isFb ? "fb" : "insta")">
+                                        <MudIcon Icon="@(isFb ? Icons.Custom.Brands.Facebook : Icons.Custom.Brands.Instagram)" Size="Size.Small" />
+                                    </div>
+
+                                    <div class="d-flex flex-column flex-grow-1">
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <span style="font-size: 13.5px; font-weight: 700; color: #0f172a;">
+                                                @(isFb ? "Facebook Page" : "Instagram")
+                                            </span>
+                                            <span class="postviora-channel-handle">
+                                                @(isFb ? account.AccountName : $"@{account.Username ?? account.AccountName}")
+                                            </span>
+                                            @if (isFb && !string.IsNullOrWhiteSpace(account.PlatformAccountId))
+                                            {
+                                                <span style="font-size: 10.5px; color: #94a3b8; font-family: monospace;">ID: @account.PlatformAccountId</span>
+                                            }
+                                            <span class="postviora-channel-badge ready">Connected</span>
+                                        </div>
+                                        <span style="font-size: 11.5px; color: #64748b;">
+                                            @(isFb ? $"Publish directly to {account.AccountName} photos & feed" : "Publish directly to your Instagram Feed")
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Channel Selection Status Summary -->
+                    <div class="mt-2 pt-2 d-flex align-items-center justify-content-between" style="border-top: 1px dashed #e2e8f0;">
+                        <div style="font-size: 12px;">
+                            @if (_selectedAccountIds.Count > 0)
+                            {
+                                <span style="color: #16a34a; font-weight: 600;">
+                                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Style="vertical-align: text-bottom;" />
+                                    Publishing to @_selectedAccountIds.Count @(_selectedAccountIds.Count == 1 ? "channel" : "channels"):
+                                    @string.Join(", ", _availableAccounts.Where(a => _selectedAccountIds.Contains(a.Id)).Select(a => a.AccountName))
+                                </span>
+                            }
+                            else
+                            {
+                                <span style="color: #dc2626; font-weight: 600;">
+                                    <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Small" Style="vertical-align: text-bottom;" />
+                                    No channel selected! Check at least one channel above to post.
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (_targetAccountValidationError != null)
+                {
+                    <div style="font-size: 12px; color: #dc2626; margin-top: 6px; font-weight: 500;">
+                        @_targetAccountValidationError
+                    </div>
+                }
+            </div>
+
+            <!-- Section 2: Media Assets -->
+            <div class="postviora-composer-card">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div>
+                        <div style="font-size: 14px; font-weight: 700; color: #0f172a;">Media Assets</div>
+                        <div style="font-size: 12px; color: #64748b;">Attach high-res photos or videos from your indexed library</div>
+                    </div>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Outlined.AddPhotoAlternate"
+                               OnClick="OpenMediaSelectorModal"
+                               Style="text-transform: none; font-weight: 600; font-size: 12.5px; border-radius: 6px;">
+                        Add Media
+                    </MudButton>
+                </div>
+
+                @if (_selectedMediaItems.Count == 0)
+                {
+                    <div class="postviora-media-dropzone" @onclick="OpenMediaSelectorModal">
+                        <MudIcon Icon="@Icons.Material.Outlined.CloudUpload" Size="Size.Large" Color="Color.Primary" />
+                        <div style="font-size: 13.5px; font-weight: 700; color: #0f172a; margin-top: 8px;">No media selected</div>
+                        <div style="font-size: 12px; color: #64748b; margin-top: 2px;">Click here to pick images or videos from your local library</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var media in _selectedMediaItems)
+                        {
+                            <div class="postviora-selected-media-item">
+                                <img src="@MediaService.GetPreviewUrl(media.Id)" alt="@media.Filename" />
+                                <div class="postviora-selected-media-meta">
+                                    <span class="postviora-selected-media-name" title="@media.Filename">@media.Filename</span>
+                                    <span style="font-size: 11px; color: #94a3b8;">@(media.Dimensions ?? media.FileSizeFormatted)</span>
+                                </div>
+                                <button type="button" class="postviora-remove-media-btn" @onclick="@(() => RemoveSelectedMedia(media.Id))" title="Remove asset">
+                                    ✕
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+                @if (_mediaValidationError != null)
+                {
+                    <div style="font-size: 12px; color: #dc2626; margin-top: 6px; font-weight: 500;">
+                        @_mediaValidationError
+                    </div>
+                }
+            </div>
+
+            <!-- Section 3: Caption & Content -->
+            <div class="postviora-composer-card">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div>
+                        <div style="font-size: 14px; font-weight: 700; color: #0f172a;">Post Caption</div>
+                        <div style="font-size: 12px; color: #64748b;">Write an engaging description with relevant tags</div>
+                    </div>
+                    <span style="font-size: 11.5px; font-weight: 600; color: @(_caption.Length > 2000 ? "#dc2626" : "#64748b");">
+                        @_caption.Length / 2,200
+                    </span>
+                </div>
+
+                <MudTextField T="string"
+                              @bind-Value="_caption"
+                              Lines="5"
+                              Placeholder="What's happening? Write your post caption here... #meta #photography"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Immediate="true"
+                              MaxLength="2200"
+                              Style="font-size: 13.5px; background: #ffffff; border-radius: 6px;" />
+
+                <!-- Quick Hashtags Toolbar -->
+                <div class="d-flex align-items-center flex-wrap gap-1 mt-2">
+                    <span style="font-size: 11.5px; font-weight: 600; color: #64748b; margin-right: 4px;">Quick Tags:</span>
+                    @foreach (var tag in _suggestedTags)
+                    {
+                        <span class="postviora-hashtag-pill" @onclick="@(() => InsertTag(tag))">
+                            @tag
+                        </span>
+                    }
+                </div>
+            </div>
+
+            <!-- Section 4: Schedule / Publish Mode -->
+            <div class="postviora-composer-card">
+                <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 2px;">Publishing Schedule</div>
+                <div style="font-size: 12px; color: #64748b; margin-bottom: 14px;">Choose whether to post immediately or schedule for a future date</div>
+
+                <div class="d-flex align-items-center gap-3">
+                    <label class="postviora-radio-pill @(_actionType == "publish_now" ? "active" : "")" @onclick="@(() => _actionType = "publish_now")">
+                        <input type="radio" name="actionType" checked="@(_actionType == "publish_now")" style="display:none;" />
+                        <MudIcon Icon="@Icons.Material.Outlined.Bolt" Size="Size.Small" />
+                        <span>Publish Immediately</span>
+                    </label>
+
+                    <label class="postviora-radio-pill @(_actionType == "schedule" ? "active" : "")" @onclick="@(() => _actionType = "schedule")">
+                        <input type="radio" name="actionType" checked="@(_actionType == "schedule")" style="display:none;" />
+                        <MudIcon Icon="@Icons.Material.Outlined.CalendarToday" Size="Size.Small" />
+                        <span>Schedule for Later</span>
+                    </label>
+                </div>
+
+                @if (_actionType == "schedule")
+                {
+                    <div class="d-flex flex-wrap gap-3 mt-3 pt-3" style="border-top: 1px solid #f1f5f9;">
+                        <div style="flex: 1; min-width: 180px;">
+                            <MudDatePicker Label="Scheduled Date"
+                                           @bind-Date="_scheduledDate"
+                                           Variant="Variant.Outlined"
+                                           Margin="Margin.Dense"
+                                           MinDate="@DateTime.Today" />
+                        </div>
+                        <div style="flex: 1; min-width: 180px;">
+                            <MudTimePicker Label="Scheduled Time"
+                                           @bind-Time="_scheduledTime"
+                                           Variant="Variant.Outlined"
+                                           Margin="Margin.Dense" />
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: LIVE FEED MOCKUP -->
+        <div>
+            <div class="postviora-mockup-sticky">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Live Social Preview</span>
+                    <div class="d-flex align-items-center gap-1">
+                        @if (HasSelectedInstagram)
+                        {
+                            <button type="button"
+                                    class="postviora-preview-tab @(_activePreviewTab == "instagram" ? "active" : "")"
+                                    @onclick="@(() => _activePreviewTab = "instagram")">
+                                Instagram
+                            </button>
+                        }
+                        @if (HasSelectedFacebook)
+                        {
+                            <button type="button"
+                                    class="postviora-preview-tab @(_activePreviewTab == "facebook" ? "active" : "")"
+                                    @onclick="@(() => _activePreviewTab = "facebook")">
+                                Facebook
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <!-- Instagram / Facebook Post Phone Container -->
+                <div class="postviora-ig-phone">
+                    <!-- Post Header -->
+                    <div class="postviora-ig-header">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="postviora-ig-avatar @(_activePreviewTab == "facebook" ? "fb" : "")">
+                                @(GetSelectedUsername()?.FirstOrDefault().ToString().ToUpperInvariant() ?? "L")
+                            </div>
+                            <div>
+                                <div style="font-size: 13px; font-weight: 700; color: #0f172a; line-height: 1.2;">
+                                    @(GetSelectedUsername() ?? "lostcommit")
+                                </div>
+                                <div style="font-size: 10.5px; color: #64748b;">
+                                    @(_activePreviewTab == "facebook" ? "Facebook · Just now" : "Postviora Automate")
+                                </div>
+                            </div>
+                        </div>
+                        <MudIcon Icon="@Icons.Material.Outlined.MoreHoriz" Size="Size.Small" Style="color: #64748b;" />
+                    </div>
+
+                    <!-- Post Visual Frame -->
+                    <div class="postviora-ig-media-frame">
+                        @if (_selectedMediaItems.Count > 0)
+                        {
+                            var primaryMedia = _selectedMediaItems[0];
+                            @if (primaryMedia.MimeType.StartsWith("image/"))
+                            {
+                                <img src="@MediaService.GetPreviewUrl(primaryMedia.Id)" alt="Post media preview" />
+                            }
+                            else
+                            {
+                                <div style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0f172a; color: #94a3b8;">
+                                    <MudIcon Icon="@Icons.Material.Outlined.PlayCircleOutline" Style="font-size: 48px;" />
+                                    <span style="font-size: 11px; font-weight: 600; margin-top: 4px;">Video Post</span>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-column align-items-center justify-content-center h-100 p-4 text-center" style="background: #f8fafc; color: #94a3b8;">
+                                <MudIcon Icon="@Icons.Material.Outlined.Image" Style="font-size: 42px; color: #cbd5e1;" />
+                                <span style="font-size: 12px; font-weight: 600; margin-top: 6px; color: #64748b;">Visual Preview</span>
+                                <span style="font-size: 11px; color: #94a3b8;">Select an asset from the media library to see preview</span>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Post Action Bar -->
+                    <div class="postviora-ig-actions">
+                        <div class="d-flex align-items-center gap-3">
+                            <MudIcon Icon="@Icons.Material.Outlined.FavoriteBorder" Size="Size.Medium" Style="cursor: pointer; color: #0f172a;" />
+                            <MudIcon Icon="@Icons.Material.Outlined.ModeComment" Size="Size.Medium" Style="cursor: pointer; color: #0f172a;" />
+                            <MudIcon Icon="@Icons.Material.Outlined.Send" Size="Size.Medium" Style="cursor: pointer; color: #0f172a;" />
+                        </div>
+                        <MudIcon Icon="@Icons.Material.Outlined.BookmarkBorder" Size="Size.Medium" Style="cursor: pointer; color: #0f172a;" />
+                    </div>
+
+                    <!-- Post Caption & Likes -->
+                    <div class="postviora-ig-body">
+                        <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px;">
+                            Liked by <span>postviora</span> and <span>others</span>
+                        </div>
+
+                        <div style="font-size: 13px; color: #0f172a; line-height: 1.45;">
+                            <strong style="margin-right: 6px;">@(GetSelectedUsername() ?? "lostcommit")</strong>
+                            <span>@(_caption.Length > 0 ? _caption : "Your post caption will appear here as you type...")</span>
+                        </div>
+
+                        <div style="font-size: 11.5px; color: #94a3b8; margin-top: 6px; cursor: pointer;">
+                            View all comments
+                        </div>
+                        <div style="font-size: 10px; color: #94a3b8; margin-top: 4px; text-transform: uppercase;">
+                            JUST NOW • VIA POSTVIORA AUTOMATE
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MEDIA PICKER MODAL (Select from indexed local library) -->
+<MudDialog @bind-Visible="_mediaSelectorOpen" Options="_dialogOptions">
+    <TitleContent>
+        <div class="d-flex align-items-center justify-content-between pe-4">
+            <div class="d-flex align-items-center gap-2">
+                <MudIcon Icon="@Icons.Material.Outlined.PhotoLibrary" Color="Color.Primary" />
+                <span style="font-size: 16px; font-weight: 700; color: #0f172a;">Select Media from Library</span>
+            </div>
+            <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="@(() => _mediaSelectorOpen = false)" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isLoadingCatalog)
+        {
+            <div class="d-flex flex-column align-items-center justify-content-center py-5">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                <span style="font-size: 13px; color: #64748b; margin-top: 8px;">Loading media assets...</span>
+            </div>
+        }
+        else if (_catalogItems.Count == 0)
+        {
+            <div class="text-center py-4">
+                <div style="font-size: 14px; font-weight: 700; color: #0f172a;">No media found in library</div>
+                <p style="font-size: 12.5px; color: #64748b;">Go to the Media Library page to scan your local images folder.</p>
+            </div>
+        }
+        else
+        {
+            <div class="postviora-picker-grid">
+                @foreach (var item in _catalogItems)
+                {
+                    var isSelected = _tempSelectedMediaIds.Contains(item.Id);
+                    <div class="postviora-picker-card @(isSelected ? "selected" : "")"
+                         @onclick="@(() => ToggleTempMediaSelection(item.Id))">
+                        <img src="@MediaService.GetPreviewUrl(item.Id)" alt="@item.Filename" />
+                        <div class="postviora-picker-card-overlay">
+                            <span class="postviora-picker-card-name">@item.Filename</span>
+                            @if (isSelected)
+                            {
+                                <div class="postviora-picker-check">✓</div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="@(() => _mediaSelectorOpen = false)" Style="text-transform: none;">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ConfirmMediaSelection" Style="text-transform: none; font-weight: 600;">Attach Selected (@_tempSelectedMediaIds.Count)</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .postviora-create-layout {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 24px;
+        align-items: start;
+    }
+    @@media (max-width: 992px) {
+        .postviora-create-layout {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .postviora-composer-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    }
+
+    .postviora-channel-checkbox-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 12px 14px;
+        background: #ffffff;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        user-select: none;
+    }
+    .postviora-channel-checkbox-card:hover {
+        border-color: #cbd5e1;
+        background: #f8fafc;
+    }
+    .postviora-channel-checkbox-card.checked {
+        border-color: #2563eb;
+        background: rgba(37, 99, 235, 0.03);
+    }
+    .postviora-channel-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .postviora-channel-icon.insta {
+        background: rgba(225, 48, 108, 0.1);
+        color: #e1306c;
+    }
+    .postviora-channel-icon.fb {
+        background: rgba(24, 119, 242, 0.1);
+        color: #1877f2;
+    }
+    .postviora-channel-handle {
+        font-size: 12px;
+        color: #64748b;
+        font-weight: 500;
+    }
+    .postviora-channel-badge {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 1px 8px;
+        border-radius: 12px;
+    }
+    .postviora-channel-badge.ready {
+        background: rgba(22, 163, 74, 0.1);
+        color: #16a34a;
+    }
+    .postviora-preview-tab {
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        font-size: 11px;
+        font-weight: 600;
+        color: #64748b;
+        padding: 3px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .postviora-preview-tab.active {
+        background: #2563eb;
+        color: #ffffff;
+        border-color: #2563eb;
+    }
+    .postviora-ig-avatar.fb {
+        background: #1877f2 !important;
+        color: #ffffff !important;
+    }
+
+    .postviora-target-chip {
+        display: flex;
+        align-items: center;
+        padding: 8px 12px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #ffffff;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        user-select: none;
+    }
+    .postviora-target-chip:hover {
+        border-color: #cbd5e1;
+        background: #f8fafc;
+    }
+    .postviora-target-chip.selected {
+        border-color: #2563eb;
+        background: rgba(37, 99, 235, 0.04);
+    }
+    .postviora-target-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        background: #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 10px;
+        color: #0f172a;
+    }
+    .postviora-target-chip.selected .postviora-target-icon {
+        background: rgba(37, 99, 235, 0.1);
+        color: #2563eb;
+    }
+
+    .postviora-media-dropzone {
+        border: 2px dashed #cbd5e1;
+        border-radius: 8px;
+        padding: 32px 16px;
+        text-align: center;
+        background: #f8fafc;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .postviora-media-dropzone:hover {
+        border-color: #2563eb;
+        background: rgba(37, 99, 235, 0.02);
+    }
+
+    .postviora-selected-media-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 6px 10px;
+        max-width: 280px;
+    }
+    .postviora-selected-media-item img {
+        width: 44px;
+        height: 44px;
+        object-fit: cover;
+        border-radius: 6px;
+    }
+    .postviora-selected-media-meta {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .postviora-selected-media-name {
+        font-size: 12px;
+        font-weight: 700;
+        color: #0f172a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .postviora-remove-media-btn {
+        background: none;
+        border: none;
+        color: #94a3b8;
+        cursor: pointer;
+        font-size: 14px;
+        margin-left: auto;
+        padding: 4px;
+    }
+    .postviora-remove-media-btn:hover {
+        color: #dc2626;
+    }
+
+    .postviora-hashtag-pill {
+        font-size: 11.5px;
+        color: #2563eb;
+        background: rgba(37, 99, 235, 0.08);
+        padding: 3px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+        user-select: none;
+        transition: background 0.15s ease;
+    }
+    .postviora-hashtag-pill:hover {
+        background: rgba(37, 99, 235, 0.16);
+    }
+
+    .postviora-radio-pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #64748b;
+        cursor: pointer;
+        background: #ffffff;
+        transition: all 0.2s ease;
+    }
+    .postviora-radio-pill.active {
+        border-color: #2563eb;
+        background: rgba(37, 99, 235, 0.06);
+        color: #2563eb;
+    }
+
+    /* Live Preview Sticky Sidebar */
+    .postviora-mockup-sticky {
+        position: sticky;
+        top: 20px;
+    }
+    .postviora-ig-phone {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 8px 24px -4px rgba(15, 23, 42, 0.08);
+    }
+    .postviora-ig-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .postviora-ig-avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        font-weight: 800;
+    }
+    .postviora-ig-media-frame {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        background: #0f172a;
+        overflow: hidden;
+    }
+    .postviora-ig-media-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .postviora-ig-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+    }
+    .postviora-ig-body {
+        padding: 0 14px 16px 14px;
+    }
+
+    /* Media Selector Modal Grid */
+    .postviora-picker-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+        gap: 10px;
+        max-height: 400px;
+        overflow-y: auto;
+        padding: 4px;
+    }
+    .postviora-picker-card {
+        position: relative;
+        aspect-ratio: 1 / 1;
+        border-radius: 6px;
+        overflow: hidden;
+        cursor: pointer;
+        border: 2px solid transparent;
+        background: #0f172a;
+    }
+    .postviora-picker-card img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .postviora-picker-card.selected {
+        border-color: #2563eb;
+    }
+    .postviora-picker-card-overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 60%);
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        padding: 6px;
+    }
+    .postviora-picker-card-name {
+        font-size: 10px;
+        color: #ffffff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .postviora-picker-check {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #2563eb;
+        color: #ffffff;
+        font-size: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+    }
+</style>
+
+@code {
+    [SupplyParameterFromQuery(Name = "mediaId")]
+    public Guid? InitialMediaId { get; set; }
+
+    private string _caption = string.Empty;
+    private string _actionType = "publish_now"; // "publish_now" or "schedule"
+    private DateTime? _scheduledDate = DateTime.Today.AddDays(1);
+    private TimeSpan? _scheduledTime = new TimeSpan(10, 0, 0);
+
+    private bool _isLoadingAccounts = true;
+    private bool _isSubmitting = false;
+    private bool _mediaSelectorOpen = false;
+    private bool _isLoadingCatalog = false;
+
+    private string _activePreviewTab = "instagram";
+
+    private List<SocialAccountOptionResponse> _availableAccounts = [];
+    private HashSet<Guid> _selectedAccountIds = [];
+
+    private bool HasSelectedInstagram =>
+        _availableAccounts.Any(a => _selectedAccountIds.Contains(a.Id) && a.Platform.Equals("instagram", StringComparison.OrdinalIgnoreCase));
+
+    private bool HasSelectedFacebook =>
+        _availableAccounts.Any(a => _selectedAccountIds.Contains(a.Id) && a.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase));
+
+    private SocialAccountOptionResponse? InstagramAccount =>
+        _availableAccounts.FirstOrDefault(a => a.Platform.Equals("instagram", StringComparison.OrdinalIgnoreCase));
+
+    private SocialAccountOptionResponse? FacebookAccount =>
+        _availableAccounts.FirstOrDefault(a => a.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase));
+
+    private SocialAccountOptionResponse? SelectedFacebookAccount =>
+        _availableAccounts.FirstOrDefault(a => _selectedAccountIds.Contains(a.Id) && a.Platform.Equals("facebook", StringComparison.OrdinalIgnoreCase))
+        ?? FacebookAccount;
+
+    private SocialAccountOptionResponse? SelectedInstagramAccount =>
+        _availableAccounts.FirstOrDefault(a => _selectedAccountIds.Contains(a.Id) && a.Platform.Equals("instagram", StringComparison.OrdinalIgnoreCase))
+        ?? InstagramAccount;
+
+    private List<Postviora.Client.Services.MediaLibrary.MediaItemResponse> _selectedMediaItems = [];
+    private List<Postviora.Client.Services.MediaLibrary.MediaItemResponse> _catalogItems = [];
+    private HashSet<Guid> _tempSelectedMediaIds = [];
+
+    private string? _targetAccountValidationError;
+    private string? _mediaValidationError;
+
+    private readonly List<string> _suggestedTags =
+    [
+        "#nature", "#photography", "#travel", "#explore", "#sunset", "#art", "#dailylook", "#instadaily"
+    ];
+
+    private readonly DialogOptions _dialogOptions = new()
+    {
+        MaxWidth = MaxWidth.Medium,
+        FullWidth = true,
+        CloseButton = false,
+        CloseOnEscapeKey = true
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAccountsAsync();
+
+        if (InitialMediaId.HasValue)
+        {
+            await PreloadMediaAsync(InitialMediaId.Value);
+        }
+    }
+
+    private async Task LoadAccountsAsync()
+    {
+        _isLoadingAccounts = true;
+        try
+        {
+            var res = await PostsService.GetAvailableSocialAccountsAsync();
+            if (res.Success && res.Data != null)
+            {
+                _availableAccounts = res.Data;
+                // Auto-select all active accounts
+                _selectedAccountIds = _availableAccounts.Where(a => a.IsActive).Select(a => a.Id).ToHashSet();
+
+                if (HasSelectedInstagram)
+                {
+                    _activePreviewTab = "instagram";
+                }
+                else if (HasSelectedFacebook)
+                {
+                    _activePreviewTab = "facebook";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Could not load accounts: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isLoadingAccounts = false;
+        }
+    }
+
+    private async Task PreloadMediaAsync(Guid mediaId)
+    {
+        try
+        {
+            var res = await MediaService.GetMediaItemByIdAsync(mediaId);
+            if (res.Success && res.Data != null)
+            {
+                _selectedMediaItems.Add(res.Data);
+            }
+        }
+        catch
+        {
+            // Silently ignore if media ID is invalid
+        }
+    }
+
+    private void ToggleSelectAllAccounts()
+    {
+        if (_selectedAccountIds.Count == _availableAccounts.Count)
+        {
+            _selectedAccountIds.Clear();
+        }
+        else
+        {
+            _selectedAccountIds = _availableAccounts.Select(a => a.Id).ToHashSet();
+        }
+
+        UpdatePreviewTab();
+        _targetAccountValidationError = null;
+    }
+
+    private void ToggleAccountSelection(Guid accountId)
+    {
+        if (_selectedAccountIds.Contains(accountId))
+        {
+            _selectedAccountIds.Remove(accountId);
+        }
+        else
+        {
+            _selectedAccountIds.Add(accountId);
+        }
+
+        UpdatePreviewTab();
+        _targetAccountValidationError = null;
+    }
+
+    private void UpdatePreviewTab()
+    {
+        if (_activePreviewTab == "instagram" && !HasSelectedInstagram && HasSelectedFacebook)
+        {
+            _activePreviewTab = "facebook";
+        }
+        else if (_activePreviewTab == "facebook" && !HasSelectedFacebook && HasSelectedInstagram)
+        {
+            _activePreviewTab = "instagram";
+        }
+    }
+
+    private async Task OpenMediaSelectorModal()
+    {
+        _tempSelectedMediaIds = _selectedMediaItems.Select(m => m.Id).ToHashSet();
+        _mediaSelectorOpen = true;
+
+        if (_catalogItems.Count == 0)
+        {
+            _isLoadingCatalog = true;
+            try
+            {
+                var req = new Postviora.Client.Services.MediaLibrary.GetAllMediaItemsRequest
+                {
+                    Page = 1,
+                    PageSize = 48,
+                    SortBy = "date_desc"
+                };
+                var res = await MediaService.GetAllMediaItemsAsync(req);
+                if (res.Success && res.Data != null)
+                {
+                    _catalogItems = res.Data.Items.ToList();
+                }
+            }
+            finally
+            {
+                _isLoadingCatalog = false;
+            }
+        }
+    }
+
+    private void ToggleTempMediaSelection(Guid mediaId)
+    {
+        if (_tempSelectedMediaIds.Contains(mediaId))
+        {
+            _tempSelectedMediaIds.Remove(mediaId);
+        }
+        else
+        {
+            _tempSelectedMediaIds.Add(mediaId);
+        }
+    }
+
+    private void ConfirmMediaSelection()
+    {
+        _selectedMediaItems = _catalogItems.Where(c => _tempSelectedMediaIds.Contains(c.Id)).ToList();
+        _mediaSelectorOpen = false;
+        _mediaValidationError = null;
+    }
+
+    private void RemoveSelectedMedia(Guid mediaId)
+    {
+        _selectedMediaItems.RemoveAll(m => m.Id == mediaId);
+    }
+
+    private void InsertTag(string tag)
+    {
+        if (string.IsNullOrWhiteSpace(_caption))
+        {
+            _caption = tag;
+        }
+        else
+        {
+            _caption = _caption.TrimEnd() + " " + tag;
+        }
+    }
+
+    private string? GetSelectedUsername()
+    {
+        if (_activePreviewTab == "facebook")
+        {
+            return SelectedFacebookAccount?.AccountName ?? "Facebook Page";
+        }
+        return SelectedInstagramAccount?.Username ?? "lostcommit";
+    }
+
+    private async Task HandleSubmitAsync(string action)
+    {
+        _targetAccountValidationError = null;
+        _mediaValidationError = null;
+
+        // Validation
+        if (action != "save_draft" && _selectedAccountIds.Count == 0)
+        {
+            _targetAccountValidationError = "Please select at least one channel (Facebook Page or Instagram) to post.";
+            return;
+        }
+
+        if (HasSelectedInstagram && _selectedMediaItems.Count == 0 && action != "save_draft")
+        {
+            _mediaValidationError = "Instagram requires at least one photo or video asset to publish.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_caption) && _selectedMediaItems.Count == 0)
+        {
+            _mediaValidationError = "Please provide either a caption or at least one media asset.";
+            return;
+        }
+
+        DateTimeOffset? scheduledAt = null;
+        if (action == "schedule")
+        {
+            if (!_scheduledDate.HasValue || !_scheduledTime.HasValue)
+            {
+                Snackbar.Add("Please specify both date and time for scheduling.", Severity.Warning);
+                return;
+            }
+
+            var combinedDateTime = _scheduledDate.Value.Date + _scheduledTime.Value;
+            scheduledAt = new DateTimeOffset(combinedDateTime, TimeZoneInfo.Local.GetUtcOffset(combinedDateTime));
+
+            if (scheduledAt <= DateTimeOffset.UtcNow)
+            {
+                Snackbar.Add("Scheduled time must be in the future.", Severity.Warning);
+                return;
+            }
+        }
+
+        _isSubmitting = true;
+        try
+        {
+            var req = new CreatePostRequest
+            {
+                Caption = _caption,
+                MediaItemIds = _selectedMediaItems.Select(m => m.Id).ToList(),
+                TargetAccountIds = _selectedAccountIds.ToList(),
+                ScheduledAt = scheduledAt,
+                Action = action
+            };
+
+            var res = await PostsService.CreatePostAsync(req);
+            if (res.Success && res.Data != null)
+            {
+                if (res.Data.Status == "failed")
+                {
+                    var failedTarget = res.Data.Targets.FirstOrDefault(t => t.Status == "failed");
+                    Snackbar.Add($"Publishing failed: {failedTarget?.ErrorMessage ?? "Could not publish to Instagram"}", Severity.Error);
+                }
+                else
+                {
+                    Snackbar.Add(res.Message, Severity.Success);
+                    Navigation.NavigateTo("post-history");
+                }
+            }
+            else
+            {
+                Snackbar.Add(res.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Post creation failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

@@ -1,0 +1,390 @@
+@page "/login"
+@layout AuthLayout
+@using Microsoft.AspNetCore.Components.Authorization
+@using Postviora.Client.Common.Auth
+@using Postviora.Client.Common.Services
+@using Postviora.Client.Common.Validation
+@using Postviora.Client.Services.Auth
+@using FluentValidation
+@inject IAuthService AuthService
+@inject IValidator<LoginRequest> LoginValidator
+@inject AuthenticationStateProvider AuthStateProvider
+@inject CurrentSessionState SessionState
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Sign In · Postviora</PageTitle>
+
+@if (!_authResolved)
+{
+    <AuthLoadingIndicator />
+}
+else
+{
+<div class="postviora-login-card">
+    <!-- Brand Header -->
+    <div class="postviora-login-header">
+        <div class="postviora-brand-badge-lg">
+            <span>F</span>
+        </div>
+        <h1 class="postviora-auth-title">POSTVIORA</h1>
+        <p class="postviora-auth-subtitle">
+            Automated Meta Publishing &amp; Social Growth Hub
+        </p>
+    </div>
+
+    <!-- Error Alert if any -->
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <div class="postviora-auth-error-alert">
+            <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" Size="Size.Small" Class="postviora-error-icon" />
+            <span class="postviora-error-text">@_errorMessage</span>
+        </div>
+    }
+
+    <!-- Login Form with MudForm & FluentValidation -->
+    <MudForm @ref="_form" Model="@_loginModel" Validation="@(LoginValidator.ValidateValue())">
+        <!-- Email Field -->
+        <div class="postviora-form-group">
+            <label class="postviora-input-label">Email Address</label>
+            <MudTextField @bind-Value="_loginModel.Email"
+                          For="@(() => _loginModel.Email)"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Outlined.Email"
+                          AdornmentColor="Color.Secondary"
+                          Placeholder="you@example.com"
+                          Disabled="@_isLoading"
+                          Class="postviora-auth-field" />
+        </div>
+
+        <!-- Password Field -->
+        <div class="postviora-form-group">
+            <label class="postviora-input-label">Password</label>
+            <MudTextField @bind-Value="_loginModel.Password"
+                          For="@(() => _loginModel.Password)"
+                          InputType="@(_showPassword ? InputType.Text : InputType.Password)"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@(_showPassword ? Icons.Material.Outlined.Visibility : Icons.Material.Outlined.VisibilityOff)"
+                          OnAdornmentClick="() => _showPassword = !_showPassword"
+                          AdornmentAriaLabel="Toggle Password Visibility"
+                          AdornmentColor="Color.Secondary"
+                          Placeholder="••••••••"
+                          Disabled="@_isLoading"
+                          Class="postviora-auth-field" />
+        </div>
+
+        <!-- Submit Button -->
+        <div class="postviora-submit-group">
+            <MudButton OnClick="HandleLogin"
+                       Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       FullWidth="true"
+                       Disabled="@_isLoading"
+                       Class="postviora-auth-btn">
+                @if (_isLoading)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-2" Style="color: #ffffff; width: 16px; height: 16px;" />
+                    <span>Signing in...</span>
+                }
+                else
+                {
+                    <span>Sign in to Postviora</span>
+                    <MudIcon Icon="@Icons.Material.Outlined.ArrowForward" Size="Size.Small" Class="ms-1" Style="font-size: 16px;" />
+                }
+            </MudButton>
+        </div>
+    </MudForm>
+</div>
+}
+
+<style>
+    .postviora-login-card {
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.06) !important;
+        padding: 32px 32px 28px !important;
+        width: 100%;
+        max-width: 420px;
+        box-sizing: border-box;
+    }
+
+    .postviora-login-header {
+        text-align: center;
+        margin-bottom: 24px;
+    }
+
+    .postviora-brand-badge-lg {
+        width: 42px;
+        height: 42px;
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 20px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 12px;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    }
+
+    .postviora-auth-title {
+        font-size: 21px;
+        font-weight: 800;
+        color: #0f172a;
+        margin: 0 0 4px;
+        letter-spacing: -0.025em;
+        line-height: 1.25;
+        outline: none !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .postviora-auth-subtitle {
+        font-size: 13px;
+        color: #64748b;
+        margin: 0;
+        font-weight: 400;
+        line-height: 1.4;
+    }
+
+    .postviora-form-group {
+        margin-bottom: 18px;
+    }
+
+    .postviora-input-label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #1e293b;
+        margin-bottom: 6px;
+        letter-spacing: 0.01em;
+    }
+
+    .postviora-auth-field .mud-input-outlined {
+        background-color: #ffffff !important;
+        border-radius: 6px !important;
+    }
+
+    .postviora-auth-field .mud-input-outlined fieldset {
+        border-color: #cbd5e1 !important;
+        border-width: 1px !important;
+        transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+    }
+
+    .postviora-auth-field .mud-input-outlined:hover fieldset {
+        border-color: #94a3b8 !important;
+    }
+
+    .postviora-auth-field .mud-input-outlined:focus-within fieldset {
+        border-color: #2563eb !important;
+        border-width: 1px !important;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+    }
+
+    .postviora-auth-field input {
+        color: #0f172a !important;
+        font-size: 13.5px !important;
+        font-weight: 400 !important;
+        padding: 9px 12px !important;
+    }
+
+    .postviora-auth-field input::placeholder {
+        color: #94a3b8 !important;
+        font-size: 13.5px !important;
+    }
+
+    .postviora-submit-group {
+        margin-top: 24px;
+        margin-bottom: 4px;
+    }
+
+    .postviora-auth-btn {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        font-size: 13.5px !important;
+        border-radius: 6px !important;
+        height: 42px !important;
+        box-shadow: 0 1px 3px rgba(37, 99, 235, 0.3) !important;
+        text-transform: none !important;
+        letter-spacing: 0.01em !important;
+        transition: all 0.15s ease-in-out !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .postviora-auth-btn:hover:not(:disabled) {
+        background-color: #1d4ed8 !important;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+        transform: translateY(-1px);
+    }
+
+    .postviora-auth-btn:disabled {
+        opacity: 0.65 !important;
+        cursor: not-allowed !important;
+        transform: none !important;
+    }
+
+    .postviora-auth-error-alert {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background-color: #fef2f2;
+        border: 1px solid #fecaca;
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-bottom: 16px;
+    }
+
+    .postviora-error-icon {
+        color: #dc2626 !important;
+        font-size: 18px !important;
+        flex-shrink: 0;
+    }
+
+    .postviora-error-text {
+        font-size: 12.5px;
+        color: #991b1b;
+        font-weight: 500;
+        line-height: 1.4;
+    }
+
+    .postviora-demo-box {
+        margin-top: 24px;
+        padding: 12px 14px;
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        text-align: center;
+    }
+
+    .postviora-demo-header {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #475569;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin-bottom: 8px;
+    }
+
+    .postviora-demo-credentials {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .postviora-demo-chip {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        padding: 3px 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .postviora-demo-chip:hover {
+        background-color: #eff6ff;
+        border-color: #93c5fd;
+    }
+
+    .postviora-demo-chip code {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #1e40af;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .postviora-demo-divider {
+        color: #94a3b8;
+        font-size: 12px;
+    }
+</style>
+
+@code {
+    private MudForm? _form;
+    private LoginRequest _loginModel = new();
+
+    private bool _isLoading = false;
+    private bool _showPassword = false;
+    private bool _authResolved = false;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo("/", replace: true);
+            return;
+        }
+
+        if (Navigation.Uri.Contains("expired=true", StringComparison.OrdinalIgnoreCase))
+        {
+            Snackbar.Add("Your session has expired. Please sign in again.", Severity.Warning);
+        }
+
+        _authResolved = true;
+    }
+
+    private async Task HandleLogin()
+    {
+        if (_form != null)
+        {
+            await _form.ValidateAsync();
+            if (!_form.IsValid) return;
+        }
+
+        _isLoading = true;
+        _errorMessage = null;
+
+        try
+        {
+            var result = await AuthService.LoginAsync(_loginModel);
+
+            if (result.Success && !string.IsNullOrWhiteSpace(result.Data?.AccessToken))
+            {
+                var customProvider = (CustomAuthenticationStateProvider)AuthStateProvider;
+                await customProvider.MarkUserAsAuthenticatedAsync(result.Data!.AccessToken, result.Data.RefreshToken);
+
+                SessionState.ApplyAuthenticatedUser(new SessionUserInfo(
+                    result.Data.User.Id,
+                    result.Data.User.Name,
+                    "",
+                    result.Data.User.Name,
+                    result.Data.User.Email,
+                    null,
+                    null,
+                    result.Data.User.IsAdmin
+                ));
+
+                Snackbar.Add("Welcome back! Signed in successfully.", Severity.Success);
+                Navigation.NavigateTo("/", replace: true);
+            }
+            else
+            {
+                _errorMessage = !string.IsNullOrWhiteSpace(result.Message) ? result.Message : "Invalid email or password.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"An unexpected error occurred: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

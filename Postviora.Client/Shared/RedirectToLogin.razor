@@ -1,0 +1,11 @@
+@namespace Postviora.Client.Shared
+@inject NavigationManager Navigation
+
+<AuthLoadingIndicator Text="Redirecting to login..." />
+
+@code {
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo("/login", replace: true);
+    }
+}

@@ -1,0 +1,162 @@
+@page "/"
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
+@using Postviora.Client.Common.Services
+@inject CurrentSessionState SessionState
+@inject NavigationManager Navigation
+
+<PageTitle>Dashboard · Postviora</PageTitle>
+
+<div style="display: flex; flex-direction: column; gap: 24px;">
+    <!-- Welcome Header -->
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+        <div>
+            <h1 style="font-size: 24px; font-weight: 800; color: #0f172a; margin: 0 0 4px 0; letter-spacing: -0.3px;">
+                Welcome back, @SessionState.CurrentUser.Name
+            </h1>
+            <p style="font-size: 13.5px; color: #64748b; margin: 0;">
+                Here is what is happening across your Postviora automated marketing pipeline today.
+            </p>
+        </div>
+
+        <div style="display: flex; gap: 10px;">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Dark"
+                       StartIcon="@Icons.Material.Outlined.FolderOpen"
+                       OnClick='() => Navigation.NavigateTo("/media-library")'
+                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px;">
+                Browse Media
+            </MudButton>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.Add"
+                       OnClick='() => Navigation.NavigateTo("/posts/create")'
+                       Style="text-transform: none; font-weight: 600; font-size: 13px; border-radius: 6px;">
+                New Post
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- 4 Key Metrics Cards -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <span style="font-size: 12.5px; font-weight: 600; color: #64748b;">Google Drive Media</span>
+                <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(37, 99, 235, 0.1); color: #2563eb; display: flex; align-items: center; justify-content: center;">
+                    <MudIcon Icon="@Icons.Material.Filled.CloudDone" Size="Size.Small" />
+                </div>
+            </div>
+            <div style="font-size: 26px; font-weight: 800; color: #0f172a;">Synced</div>
+            <div style="font-size: 11.5px; color: #16a34a; font-weight: 600; margin-top: 4px;">
+                <MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Size="Size.Small" Style="font-size: 13px; vertical-align: middle;" />
+                <span>Google Drive Cloud Active</span>
+            </div>
+        </MudPaper>
+
+        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <span style="font-size: 12.5px; font-weight: 600; color: #64748b;">Scheduled Posts</span>
+                <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(234, 179, 8, 0.1); color: #ca8a04; display: flex; align-items: center; justify-content: center;">
+                    <MudIcon Icon="@Icons.Material.Outlined.Schedule" Size="Size.Small" />
+                </div>
+            </div>
+            <div style="font-size: 26px; font-weight: 800; color: #0f172a;">14</div>
+            <div style="font-size: 11.5px; color: #64748b; font-weight: 500; margin-top: 4px;">Next publish in queue</div>
+        </MudPaper>
+
+        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <span style="font-size: 12.5px; font-weight: 600; color: #64748b;">Published (Meta)</span>
+                <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(22, 163, 74, 0.1); color: #16a34a; display: flex; align-items: center; justify-content: center;">
+                    <MudIcon Icon="@Icons.Material.Outlined.CheckCircleOutline" Size="Size.Small" />
+                </div>
+            </div>
+            <div style="font-size: 26px; font-weight: 800; color: #0f172a;">86</div>
+            <div style="font-size: 11.5px; color: #16a34a; font-weight: 600; margin-top: 4px;">100% success rate</div>
+        </MudPaper>
+
+        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <span style="font-size: 12.5px; font-weight: 600; color: #64748b;">Meta Accounts</span>
+                <div style="width: 32px; height: 32px; border-radius: 6px; background: rgba(99, 102, 241, 0.1); color: #6366f1; display: flex; align-items: center; justify-content: center;">
+                    <MudIcon Icon="@Icons.Custom.Brands.Facebook" Size="Size.Small" />
+                </div>
+            </div>
+            <div style="font-size: 26px; font-weight: 800; color: #0f172a;">2 Active</div>
+            <div style="font-size: 11.5px; color: #64748b; font-weight: 500; margin-top: 4px;">Instagram &amp; Facebook</div>
+        </MudPaper>
+    </div>
+
+    <!-- Main Section: Activity & Post Queue -->
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+        <!-- Left: Upcoming Queue -->
+        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h3 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0;">Upcoming Scheduled Queue</h3>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick='() => Navigation.NavigateTo("/scheduler")' Style="font-size: 12px; font-weight: 600; text-transform: none;">View All</MudButton>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px; border: 1px solid #f1f5f9; border-radius: 6px; background: #f8fafc;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <div style="width: 44px; height: 44px; border-radius: 4px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 18px;">📸</div>
+                        <div>
+                            <div style="font-size: 13px; font-weight: 600; color: #0f172a;">Postviora 3-in-1 Scalp Therapy Device Showcase</div>
+                            <div style="font-size: 11.5px; color: #64748b;">Today at 04:30 PM · Destinations: Instagram, Facebook Page</div>
+                        </div>
+                    </div>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Scheduled</MudChip>
+                </div>
+
+                <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px; border: 1px solid #f1f5f9; border-radius: 6px; background: #f8fafc;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <div style="width: 44px; height: 44px; border-radius: 4px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 18px;">💡</div>
+                        <div>
+                            <div style="font-size: 13px; font-weight: 600; color: #0f172a;">Red Light Therapy Benefits for Hair Density</div>
+                            <div style="font-size: 11.5px; color: #64748b;">Tomorrow at 10:00 AM · Destinations: Instagram</div>
+                        </div>
+                    </div>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Scheduled</MudChip>
+                </div>
+            </div>
+        </MudPaper>
+
+        <!-- Right: Meta Integration Status -->
+        <MudPaper Elevation="0" Style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; background: #ffffff;">
+            <h3 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 16px 0;">Integration Engine</h3>
+
+            <div style="display: flex; flex-direction: column; gap: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 12.5px; color: #475569; font-weight: 500;">Google Cloud Queue</span>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Sheets &amp; Drive</MudChip>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 12.5px; color: #475569; font-weight: 500;">Meta Graph API</span>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">v21.0 Connected</MudChip>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 12.5px; color: #475569; font-weight: 500;">Database Engine</span>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Filled">PostgreSQL</MudChip>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 12.5px; color: #475569; font-weight: 500;">Security Encryption</span>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Active</MudChip>
+                </div>
+            </div>
+
+            <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #f1f5f9;">
+                <MudButton FullWidth="true"
+                           Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           OnClick='() => Navigation.NavigateTo("/settings")'
+                           Style="text-transform: none; font-weight: 600; font-size: 12.5px; border-radius: 6px;">
+                    Manage Settings &amp; Keys
+                </MudButton>
+            </div>
+        </MudPaper>
+    </div>
+</div>
