@@ -1,25 +1,29 @@
 @namespace Postviora.Client.Shared
 
-<div style="@(FullScreen ? "height: 100vh; width: 100vw; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #0c1222; color: #ffffff;" : "display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 160px; padding: 24px;")">
-    <MudProgressCircular Color="Color.Primary"
-                         Indeterminate="true"
-                         Size="@Size" />
-    @if (!string.IsNullOrEmpty(Text))
-    {
-        <div style="margin-top: 12px; font-size: 13px; font-weight: 500; color: #94a3b8;">@Text</div>
-    }
-</div>
+@if (FullScreen)
+{
+    <div class="pv-boot" aria-busy="true">
+        <div class="pv-boot-card">
+            <img class="pv-boot-logo" src="brand/postviora-orbit.svg" width="356" height="100" alt="Postviora" />
+            <div class="pv-boot-track pv-boot-track--session" aria-hidden="true"><span></span></div>
+            <p class="pv-boot-message" role="status">@Text</p>
+        </div>
+    </div>
+}
+else
+{
+    <MudStack AlignItems="AlignItems.Center" Justify="Justify.Center" Class="p-3" Style="min-height: 160px;" aria-busy="true">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="@(Compact ? MudBlazor.Size.Small : Size)" />
+        @if (!string.IsNullOrWhiteSpace(Text))
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" role="status">@Text</MudText>
+        }
+    </MudStack>
+}
 
 @code {
-    [Parameter]
-    public bool FullScreen { get; set; } = true;
-
-    [Parameter]
-    public bool Compact { get; set; } = false;
-
-    [Parameter]
-    public string Text { get; set; } = "Loading Postviora...";
-
-    [Parameter]
-    public Size Size { get; set; } = Size.Medium;
+    [Parameter] public bool FullScreen { get; set; } = true;
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public string Text { get; set; } = "Checking your session…";
+    [Parameter] public Size Size { get; set; } = Size.Medium;
 }
