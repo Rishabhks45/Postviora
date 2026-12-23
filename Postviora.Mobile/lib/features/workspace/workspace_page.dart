@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/postviora_repository.dart';
 import '../auth/login_page.dart';
+import 'composer_page.dart';
+import 'scheduler_page.dart';
 
 const _blue = Color(0xff0866df);
 const _ink = Color(0xff101b2c);
@@ -35,6 +37,15 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   void _refresh() => setState(_reload);
 
+  Future<void> _compose() async {
+    final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => ComposerPage(repo: repo)));
+    if (changed == true && mounted) _refresh();
+  }
+  Future<void> _schedulerSettings() async {
+    final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => SchedulerPage(repo: repo)));
+    if (changed == true && mounted) _refresh();
+  }
+
   Future<void> _signOut() async {
     try { await widget.api.logout(); } catch (_) {}
   }
@@ -51,7 +62,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
           Text(index == 0 ? 'Postviora' : titles[index],
             style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
-        actions: [IconButton(onPressed: _refresh, tooltip: 'Refresh', icon: const Icon(Icons.refresh_rounded))],
+        actions: [if (index == 1) IconButton(onPressed: _schedulerSettings, tooltip: 'Scheduler settings', icon: const Icon(Icons.tune_rounded)), IconButton(onPressed: _refresh, tooltip: 'Refresh', icon: const Icon(Icons.refresh_rounded))],
       ),
       body: switch (index) {
         0 => FutureBuilder<Json>(future: dashboard, builder: (context, snapshot) {
@@ -112,10 +123,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
             subtitle: Text(widget.api.session?.user['email']?.toString() ?? '')),
           ListTile(leading: const Icon(Icons.language_rounded),
             title: const Text('API endpoint'), subtitle: Text(widget.api.baseUri.origin)),
+          ListTile(leading: const Icon(Icons.schedule_rounded), title: const Text('Scheduler settings'), onTap: _schedulerSettings),
           ListTile(leading: const Icon(Icons.logout_rounded),
             title: const Text('Sign out'), onTap: _signOut)
         ]),
       },
+      floatingActionButton: index == 2 || index == 0 ? FloatingActionButton.extended(onPressed: _compose, icon: const Icon(Icons.add_rounded), label: const Text('Create post')) : null,
       bottomNavigationBar: NavigationBar(selectedIndex: index,
         onDestinationSelected: (value) => setState(() => index = value),
         destinations: const [
