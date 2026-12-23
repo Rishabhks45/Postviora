@@ -205,7 +205,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                                               TextButton(
                                                   onPressed: () =>
                                                       setState(() => index = 1),
-                                                  child: const Text('Queue →'))
+                                                  child: const Text('Queue'))
                                             ]),
                                           ])),
                                 ),
@@ -261,32 +261,78 @@ class _WorkspacePageState extends State<WorkspacePage> {
             kind: BrowseKind.history),
         3 => BrowsePage(
             key: const ValueKey('media'), repo: repo, kind: BrowseKind.media),
-        _ => ListView(padding: const EdgeInsets.all(16), children: [
-            ListTile(
-                leading: const Icon(Icons.account_circle_outlined),
-                title: Text(
-                    widget.api.session?.user['name']?.toString() ?? 'Account'),
-                subtitle:
-                    Text(widget.api.session?.user['email']?.toString() ?? '')),
-            ListTile(
-                leading: const Icon(Icons.language_rounded),
-                title: const Text('API endpoint'),
-                subtitle: Text(widget.api.baseUri.origin)),
-            ListTile(
-                leading: const Icon(Icons.link_rounded),
-                title: const Text('Social accounts'),
-                onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => AccountsPage(api: widget.api)))),
-            ListTile(
-                leading: const Icon(Icons.schedule_rounded),
-                title: const Text('Scheduler settings'),
-                onTap: _schedulerSettings),
-            ListTile(
-                leading: const Icon(Icons.logout_rounded),
-                title: const Text('Sign out'),
-                onTap: _signOut)
+        _ => ListView(padding: const EdgeInsets.all(18), children: [
+            const Text('Your account',
+                style: TextStyle(
+                    fontSize: 24, fontWeight: FontWeight.w800, color: _ink)),
+            const SizedBox(height: 14),
+            Card(
+                child: Padding(
+                    padding: const EdgeInsets.all(15),
+                    child: Row(children: [
+                      CircleAvatar(
+                          radius: 24,
+                          backgroundColor: const Color(0xffe6efff),
+                          child: const Icon(Icons.person_outline_rounded,
+                              color: _blue, size: 25)),
+                      const SizedBox(width: 13),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(
+                                widget.api.session?.user['name']?.toString() ??
+                                    'Account',
+                                style: const TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w700)),
+                            Text(
+                                widget.api.session?.user['email']?.toString() ??
+                                    '',
+                                style: const TextStyle(
+                                    color: Color(0xff687a90), fontSize: 12)),
+                          ])),
+                    ]))),
+            const SizedBox(height: 22),
+            const Text('Workspace',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const SizedBox(height: 9),
+            Card(
+                child: Column(children: [
+              ListTile(
+                  leading: const Icon(Icons.link_rounded, color: _blue),
+                  title: const Text('Social accounts'),
+                  subtitle: const Text('Manage publishing destinations'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => AccountsPage(api: widget.api)))),
+              const Divider(indent: 16, endIndent: 16, height: 1),
+              ListTile(
+                  leading: const Icon(Icons.schedule_rounded, color: _blue),
+                  title: const Text('Scheduler settings'),
+                  subtitle: const Text('Drive, Sheets & interval'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: _schedulerSettings),
+              const Divider(indent: 16, endIndent: 16, height: 1),
+              ListTile(
+                  leading: const Icon(Icons.language_rounded, color: _blue),
+                  title: const Text('API endpoint'),
+                  subtitle: Text(widget.api.baseUri.origin)),
+            ])),
+            const SizedBox(height: 22),
+            const Text('Security',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            const SizedBox(height: 9),
+            Card(
+                child: ListTile(
+                    leading: const Icon(Icons.logout_rounded,
+                        color: Color(0xffb42318)),
+                    title: const Text('Sign out',
+                        style: TextStyle(
+                            color: Color(0xffb42318),
+                            fontWeight: FontWeight.w600)),
+                    onTap: _signOut)),
           ]),
       },
       floatingActionButton: index == 2 || index == 0
