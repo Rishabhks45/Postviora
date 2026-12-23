@@ -4,6 +4,7 @@ import '../../core/postviora_repository.dart';
 import '../auth/login_page.dart';
 import 'composer_page.dart';
 import 'scheduler_page.dart';
+import 'accounts_page.dart';
 
 const _blue = Color(0xff0866df);
 const _ink = Color(0xff101b2c);
@@ -123,6 +124,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
             subtitle: Text(widget.api.session?.user['email']?.toString() ?? '')),
           ListTile(leading: const Icon(Icons.language_rounded),
             title: const Text('API endpoint'), subtitle: Text(widget.api.baseUri.origin)),
+          ListTile(leading: const Icon(Icons.link_rounded), title: const Text('Social accounts'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AccountsPage(api: widget.api)))),
           ListTile(leading: const Icon(Icons.schedule_rounded), title: const Text('Scheduler settings'), onTap: _schedulerSettings),
           ListTile(leading: const Icon(Icons.logout_rounded),
             title: const Text('Sign out'), onTap: _signOut)
