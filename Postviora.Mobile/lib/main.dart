@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'core/api_client.dart';
 import 'features/auth/login_page.dart';
 import 'features/workspace/workspace_page.dart';
@@ -29,7 +29,9 @@ class _PostvioraAppState extends State<PostvioraApp> {
   }
 
   Future<void> _restore() async {
-    try { await widget.api.restore(); } catch (_) {}
+    try {
+      await widget.api.restore();
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _restoring = false;
@@ -52,32 +54,43 @@ class _PostvioraAppState extends State<PostvioraApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Postviora',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: postvioraBlue,
-        surface: const Color(0xfff5f7fa)),
-      scaffoldBackgroundColor: const Color(0xfff5f7fa),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true, fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xffdce4ee))),
-      ),
-      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
-        backgroundColor: postvioraBlue,
-        minimumSize: const Size(0, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      )),
-    ),
-    home: _restoring
-      ? const Scaffold(backgroundColor: postvioraInk,
-          body: Center(child: CircularProgressIndicator(color: Colors.white)))
-      : _signedIn
-        ? WorkspacePage(api: widget.api)
-        : LoginPage(api: widget.api, onSignedIn: () {
-            if (mounted && widget.api.session != null) setState(() => _signedIn = true);
-          }),
-  );
+        title: 'Postviora',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+              seedColor: postvioraBlue, surface: const Color(0xfff5f7fa)),
+          scaffoldBackgroundColor: const Color(0xfff5f7fa),
+          inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xffdce4ee))),
+          ),
+          filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+            backgroundColor: postvioraBlue,
+            minimumSize: const Size(0, 52),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          )),
+        ),
+        home: _restoring
+            ? const Scaffold(
+                backgroundColor: postvioraInk,
+                body: Center(
+                    child: CircularProgressIndicator(color: Colors.white)))
+            : _signedIn
+                ? WorkspacePage(api: widget.api)
+                : LoginPage(
+                    api: widget.api,
+                    onSignedIn: () {
+                      if (mounted && widget.api.session != null) {
+                        setState(() => _signedIn = true);
+                      }
+                    }),
+      );
 }
