@@ -156,4 +156,51 @@ void main() {
         'scheduled');
     api.dispose();
   });
+  test(
+      'scheduler updates preserve stored credentials unless explicitly replaced',
+      () async {
+    final store = MemorySessionStore();
+    final api = ApiClient(
+        sessionStore: store,
+        httpClient: MockClient((r) async {
+          if (r.url.path == '/api/auth/login') {
+            return ok(session('fixture-token', 'refresh'));
+          }
+          final body = jsonDecode(r.body) as Map;
+          if (r.url.path == '/api/scheduler/settings') {
+            expect(r.method, 'PUT');
+            expect(body['intervalMinutes'], 5);
+            expect(body.containsKey('googleServiceAccountJson'), isFalse);
+            return ok({'isEnabled': false});
+          }
+          if (r.url.path == '/api/scheduler/trigger') {
+            expect(body, {'rowIndex': 2});
+            return ok({'success': true});
+          }
+          if (r.url.path == '/api/scheduler/test-google') {
+            expect(body['googleServiceAccountJson'], 'fixture-json');
+            return ok({'success': true});
+          }
+          fail('Unexpected route: ${r.url.path}');
+        }));
+    await api.login('test@example.com', 'fixture');
+    final repo = PostvioraRepository(api);
+    expect(
+        (await repo.updateScheduler(
+            enabled: false,
+            interval: 5,
+            spreadsheetId: 'sheet',
+            sheetName: 'Sheet1',
+            folderId: 'folder'))['isEnabled'],
+        false);
+    expect((await repo.trigger(rowIndex: 2))['success'], true);
+    expect(
+        (await repo.testGoogleConnection(
+            credentials: 'fixture-json',
+            spreadsheetId: 'sheet',
+            sheetName: 'Sheet1',
+            folderId: 'folder'))['success'],
+        true);
+    api.dispose();
+  });
 }

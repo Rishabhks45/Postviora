@@ -50,10 +50,23 @@ class PostvioraRepository {
           required int interval,
           required String spreadsheetId,
           required String sheetName,
-          required String folderId}) async =>
+          required String folderId,
+          String? credentials}) async =>
       _map(await api.put('/api/scheduler/settings', {
         'isEnabled': enabled,
         'intervalMinutes': interval,
+        'googleSpreadsheetId': spreadsheetId,
+        'googleSheetName': sheetName,
+        'googleDriveFolderId': folderId,
+        if (credentials != null) 'googleServiceAccountJson': credentials,
+      }));
+  Future<Json> testGoogleConnection(
+          {required String credentials,
+          required String spreadsheetId,
+          required String sheetName,
+          required String folderId}) async =>
+      _map(await api.post('/api/scheduler/test-google', {
+        'googleServiceAccountJson': credentials,
         'googleSpreadsheetId': spreadsheetId,
         'googleSheetName': sheetName,
         'googleDriveFolderId': folderId,

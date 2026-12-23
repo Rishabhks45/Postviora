@@ -4,6 +4,9 @@ on:
     branches: [feature/flutter-mobile]
     paths: ['Postviora.Mobile/**', '.github/workflows/postviora-mobile-ci.yml']
   workflow_dispatch:
+concurrency:
+  group: postviora-mobile-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

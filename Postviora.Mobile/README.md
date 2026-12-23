@@ -21,7 +21,7 @@ The API base URL defaults to the combined deployed site. The protected /api/auth
 - Composer: existing media, selected active accounts, draft/schedule/publish with confirmation
 - Post history and target details, media browse/filter/paging and Drive scan
 - Existing social account list, connect/test/edit and confirmed activation
-- Scheduler interval and Google Sheets/Drive identifiers; service-account secrets remain server managed
+- Scheduler interval and Google Sheets/Drive identifiers; service-account key can be supplied for testing and server-side saving; never persisted locally
 
 Password recovery and arbitrary device file upload require backend support that is not present in the existing API. No database changes are included. Video assets are represented by their type and metadata; only image thumbnails from the same trusted API origin are loaded.
 

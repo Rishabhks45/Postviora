@@ -15,6 +15,7 @@ class _SchedulerPageState extends State<SchedulerPage> {
   final sheet = TextEditingController();
   final folder = TextEditingController();
   Json? state;
+  String? newCredentials;
   String? error;
   bool busy = false, enabled = false;
   @override
@@ -71,9 +72,13 @@ class _SchedulerPageState extends State<SchedulerPage> {
       return;
     }
     if (enabled &&
-        (spreadsheet.text.trim().isEmpty || folder.text.trim().isEmpty)) {
-      setState(() =>
-          error = 'Configure a spreadsheet and Drive folder before enabling.');
+        (spreadsheet.text.trim().isEmpty ||
+            folder.text.trim().isEmpty ||
+            (newCredentials == null &&
+                state?['hasGoogleCredentials'] != true &&
+                state?['isGoogleConfigured'] != true))) {
+      setState(() => error =
+          'Configure Google credentials, spreadsheet and Drive folder before enabling.');
       return;
     }
     if (!await _confirm('Save scheduler settings?',
@@ -91,7 +96,9 @@ class _SchedulerPageState extends State<SchedulerPage> {
           interval: i,
           spreadsheetId: spreadsheet.text.trim(),
           sheetName: sheet.text.trim(),
-          folderId: folder.text.trim());
+          folderId: folder.text.trim(),
+          credentials: newCredentials);
+      newCredentials = null;
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -100,6 +107,46 @@ class _SchedulerPageState extends State<SchedulerPage> {
           busy = false;
         });
       }
+    }
+  }
+
+  Future<void> _credentialDialog() async {
+    final result = await showDialog<String>(
+        context: context, builder: (_) => const _CredentialDialog());
+    if (result != null && result.isNotEmpty && mounted) {
+      setState(() => newCredentials = result);
+    }
+  }
+
+  Future<void> _testGoogle() async {
+    if (newCredentials == null) {
+      setState(() => error =
+          'Supply a new service-account key to test. Existing keys are not downloaded.');
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await widget.repo.testGoogleConnection(
+          credentials: newCredentials!,
+          spreadsheetId: spreadsheet.text.trim(),
+          sheetName: sheet.text.trim(),
+          folderId: folder.text.trim());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(result['success'] == true
+                ? 'Google connection verified.'
+                : 'Google connection test returned an error.')));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => error =
+            'Google connection failed. Check the credentials and permissions.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -168,7 +215,12 @@ class _SchedulerPageState extends State<SchedulerPage> {
                         : 'Not configured'),
                     subtitle: Text(
                         state!['googleServiceAccountEmail']?.toString() ??
-                            'Configure credentials on the server.')),
+                            'Configure credentials on the server.'),
+                    trailing: TextButton(
+                        onPressed: busy ? null : _credentialDialog,
+                        child: Text(newCredentials != null
+                            ? 'Key staged'
+                            : 'Configure'))),
                 TextField(
                     controller: spreadsheet,
                     enabled: !busy,
@@ -185,6 +237,11 @@ class _SchedulerPageState extends State<SchedulerPage> {
                     enabled: !busy,
                     decoration: const InputDecoration(
                         labelText: 'Drive folder ID or URL')),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                    onPressed: busy ? null : _testGoogle,
+                    icon: const Icon(Icons.network_check_rounded),
+                    label: const Text('Test Google connection')),
                 const SizedBox(height: 14),
                 if (error != null)
                   Text(error!,
@@ -200,5 +257,42 @@ class _SchedulerPageState extends State<SchedulerPage> {
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: const Text('Run next item')),
               ]),
+      );
+}
+
+class _CredentialDialog extends StatefulWidget {
+  const _CredentialDialog();
+  @override
+  State<_CredentialDialog> createState() => _CredentialDialogState();
+}
+
+class _CredentialDialogState extends State<_CredentialDialog> {
+  final input = TextEditingController();
+  @override
+  void dispose() {
+    input.clear();
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Google service account'),
+        content: TextField(
+            controller: input,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+                labelText: 'Service account JSON',
+                helperText: 'Paste the complete service-account JSON')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, input.text.trim()),
+              child: const Text('Use credential')),
+        ],
       );
 }
